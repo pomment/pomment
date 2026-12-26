@@ -3,6 +3,7 @@ package auth
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/pomment/pomment/v2/common"
@@ -40,6 +41,17 @@ func TestValidateToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	expired, err := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{
+		"username": "admin", "exp": time.Now().Add(-time.Minute).Unix(),
+	}).SignedString([]byte("salt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noExpiry, err := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{"username": "admin"}).
+		SignedString([]byte("salt"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	parts := strings.Split(valid, ".")
 
 	for name, token := range map[string]string{
@@ -51,6 +63,8 @@ func TestValidateToken(t *testing.T) {
 		"wrong key":        otherKey,
 		"unsigned":         unsigned,
 		"unknown username": unknownUser,
+		"expired":          expired,
+		"no expiry":        noExpiry,
 	} {
 		t.Run(name, func(t *testing.T) {
 			username, err := ValidateToken(token)

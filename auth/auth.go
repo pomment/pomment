@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// TokenTTL 管理员 token 的有效期
+const TokenTTL = 24 * time.Hour
+
+// CookieName 浏览器登录时保存 token 的 Cookie
+const CookieName = "pomment_admin_token"
+
 func FindUserByName(username interface{}) (*common.PommentConfigAdminUser, error) {
 	var user *common.PommentConfigAdminUser
 
@@ -38,10 +44,12 @@ func CheckPassword(username string, password string) error {
 }
 
 func GenerateToken(username string) (token string, err error) {
+	now := time.Now()
 	tokenObj := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{
 		"username": username,
 		"logged":   "true",
-		"time":     time.Now().Unix(),
+		"time":     now.Unix(),
+		"exp":      now.Add(TokenTTL).Unix(),
 	})
 
 	token, err = tokenObj.SignedString([]byte(config.Content.Admin.Salt))
@@ -57,7 +65,7 @@ func ValidateToken(token string) (username string, err error) {
 
 		// hmacSampleSecret is a []byte containing your secret, e.g. []byte("my_secret_key")
 		return []byte(config.Content.Admin.Salt), nil
-	})
+	}, jwt.WithExpirationRequired())
 	if err != nil {
 		return "", err
 	}

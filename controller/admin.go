@@ -9,10 +9,11 @@ import (
 	"github.com/pomment/pomment/v2/model"
 	"github.com/pomment/pomment/v2/utils"
 	"net/http"
+	"strings"
 )
 
-// Auth 鉴权
-func Auth(c *gin.Context) {
+// checkLogin 校验用户名和密码，并生成 token。失败时直接返回错误响应，ok 为 false。
+func checkLogin(c *gin.Context) (token string, ok bool) {
 	req := struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -22,23 +23,60 @@ func Auth(c *gin.Context) {
 	err := c.BindJSON(&req)
 	if err != nil {
 		utils.AjaxError(c, http.StatusBadRequest, err)
-		return
+		return "", false
 	}
 
 	// 密码检查
 	err = auth.CheckPassword(req.Username, req.Password)
 	if err != nil {
 		utils.AjaxError(c, http.StatusForbidden, err)
-		return
+		return "", false
 	}
 
 	// 生成 JWT 令牌
-	token, err := auth.GenerateToken(req.Username)
+	token, err = auth.GenerateToken(req.Username)
 	if err != nil {
 		utils.AjaxError(c, http.StatusInternalServerError, err)
+		return "", false
+	}
+	return token, true
+}
+
+func setTokenCookie(c *gin.Context, token string, maxAge int) {
+	// 不设置 Path，浏览器会使用请求路径所在的目录。这样反向代理添加路径前缀后仍然有效。
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     auth.CookieName,
+		Value:    token,
+		MaxAge:   maxAge,
+		Secure:   strings.HasPrefix(config.Content.System.URL, "https://"),
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+// Auth 鉴权，返回 token
+func Auth(c *gin.Context) {
+	token, ok := checkLogin(c)
+	if !ok {
 		return
 	}
 	utils.AjaxSuccess(c, token)
+}
+
+// Login 浏览器登录，token 只保存在脚本无法读取的 Cookie 中
+func Login(c *gin.Context) {
+	token, ok := checkLogin(c)
+	if !ok {
+		return
+	}
+	setTokenCookie(c, token, int(auth.TokenTTL.Seconds()))
+	utils.AjaxSuccess(c, nil)
+}
+
+// Logout 删除浏览器登录的 Cookie
+func Logout(c *gin.Context) {
+	setTokenCookie(c, "", -1)
+	utils.AjaxSuccess(c, nil)
 }
 
 // ThreadList 评论串元数据列表

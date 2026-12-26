@@ -14,6 +14,8 @@ func InitStandaloneRoutes(engine *gin.Engine, prefix string) {
 	group.GET("health", controller.Health)
 	group.GET("robots.txt", controller.RobotsTxt)
 	group.POST("admin/auth", controller.Auth)
+	group.POST("admin/login", middleware.SameOrigin, controller.Login)
+	group.POST("admin/logout", middleware.SameOrigin, controller.Logout)
 
 	InitPublicRoutes(group, "public")
 	InitWebRoutes(group, "web")

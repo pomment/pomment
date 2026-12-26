@@ -2,6 +2,7 @@ package pomment
 
 import (
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -9,9 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pomment/pomment/v2/auth"
 	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
 	"github.com/pomment/pomment/v2/model"
 	"github.com/pomment/pomment/v2/utils"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // startServer 用示例配置和空数据库启动服务，路由挂载在 /api
@@ -52,6 +55,74 @@ func adminRequest(t *testing.T, server *httptest.Server, method string, path str
 	}
 	res.Body.Close()
 	return res.StatusCode
+}
+
+func TestAdminLogin(t *testing.T) {
+	server := startServer(t)
+	// 模拟添加了路径前缀的反向代理
+	proxy := httptest.NewServer(http.StripPrefix("/sub", server.Config.Handler))
+	defer proxy.Close()
+
+	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Content.Admin.User = []common.PommentConfigAdminUser{{Name: "admin", Password: string(hash)}}
+	config.Content.System.URL = proxy.URL + "/sub/api"
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar}
+	const valid = `{"username":"admin","password":"secret"}`
+	const invalid = `{"username":"admin","password":"wrong"}`
+
+	for _, step := range []struct {
+		name, method, path, body, header, value string
+		want                                    int
+	}{
+		{"read before login", "GET", "thread/list", "", "", "", 403},
+		{"wrong password", "POST", "login", invalid, "", "", 403},
+		{"read after wrong password", "GET", "thread/list", "", "", "", 403},
+		{"login from another subdomain", "POST", "login", valid, "Sec-Fetch-Site", "same-site", 403},
+		{"login", "POST", "login", valid, "Sec-Fetch-Site", "same-origin", 200},
+		{"read", "GET", "thread/list", "", "", "", 200},
+		{"write", "POST", "thread/refresh", "", "Sec-Fetch-Site", "same-origin", 200},
+		{"write behind basic auth", "POST", "thread/refresh", "", "Authorization", "Basic eDp5", 200},
+		{"write from another subdomain", "POST", "thread/refresh", "", "Sec-Fetch-Site", "same-site", 403},
+		{"write from another origin", "POST", "thread/refresh", "", "Origin", "https://evil.example", 403},
+		{"invalid bearer token", "GET", "thread/list", "", "Authorization", "Bearer x", 403},
+		{"logout", "POST", "logout", "", "Sec-Fetch-Site", "same-origin", 200},
+		{"read after logout", "GET", "thread/list", "", "", "", 403},
+	} {
+		req, err := http.NewRequest(step.method, proxy.URL+"/sub/api/admin/"+step.path, strings.NewReader(step.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.header != "" {
+			req.Header.Set(step.header, step.value)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != step.want {
+			t.Fatalf("%s: got status %d, want %d", step.name, res.StatusCode, step.want)
+		}
+	}
+
+	config.Content.System.URL = "https://example.com"
+	res, err := http.Post(server.URL+"/api/admin/login", "application/json", strings.NewReader(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	cookies := res.Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Errorf("unexpected cookies: %v", cookies)
+	}
 }
 
 func TestEditPost(t *testing.T) {
