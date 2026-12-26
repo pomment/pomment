@@ -2,8 +2,8 @@ package pomment
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/pomment/pomment/controller"
-	"github.com/pomment/pomment/middleware"
+	"github.com/pomment/pomment/v2/controller"
+	"github.com/pomment/pomment/v2/middleware"
 )
 
 // InitStandaloneRoutes Initialize base routes for standalone operation
@@ -25,10 +25,10 @@ func InitPublicRoutes(engine *gin.RouterGroup, prefix string) {
 	m := engine.Group(prefix)
 	{
 		m.GET("thread/meta/:id", controller.ThreadMeta)
-		m.POST("thread/meta/byUrl", controller.ThreadMetaByURL)
-		m.POST("thread/meta/byUrls", controller.ThreadMetaByURLs)
+		m.POST("thread/meta/bySlug", controller.ThreadMetaBySlug)
+		m.POST("thread/meta/bySlugs", controller.ThreadMetaBySlugs)
 		m.GET("posts/:id", controller.PostsByID)
-		m.POST("posts/byUrl", controller.PostsByURL)
+		m.POST("posts/bySlug", controller.PostsBySlug)
 		m.POST("posts/add", controller.PostsAdd)
 	}
 }
@@ -54,7 +54,7 @@ func InitManageRoutes(engine *gin.RouterGroup, prefix string, enableVerify bool)
 		m.GET("thread/list", controller.ThreadList)
 		m.POST("thread/refresh", controller.UpdateAllThreadMeta)
 		m.GET("thread/:id", controller.ThreadID)
-		m.GET("thread/meta/:id", controller.ThreadMetaID)
+		m.GET("thread/meta/:id", controller.ThreadMeta)
 		m.PUT("thread/meta", controller.ThreadMetaIDEdit)
 		m.GET("posts/:threadId/:postId", controller.PostID)
 		m.POST("posts/:id", controller.PostsAddAdmin)

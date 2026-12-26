@@ -2,7 +2,7 @@ package common
 
 import (
 	"github.com/hoisie/mustache"
-	"github.com/pomment/pomment/utils/recaptcha"
+	"github.com/pomment/pomment/v2/utils/recaptcha"
 )
 
 type PommentConfig struct {
@@ -82,12 +82,12 @@ type PommentConfigWebTemplate struct {
 }
 
 type Post struct {
-	ID           string  `json:"id"`
+	ID           int64   `json:"id"`
 	Name         string  `json:"name"`
 	Email        string  `json:"email"`
 	EmailHashed  string  `json:"emailHashed"`
 	Website      string  `json:"website"`
-	Parent       string  `json:"parent"`
+	Parent       int64   `json:"parent"`
 	Content      string  `json:"content"`
 	Hidden       bool    `json:"hidden"`
 	ByAdmin      bool    `json:"byAdmin"`
@@ -101,11 +101,11 @@ type Post struct {
 }
 
 type PostSimple struct {
-	ID          string `json:"id"`
+	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	EmailHashed string `json:"emailHashed"`
 	Website     string `json:"website"`
-	Parent      string `json:"parent"`
+	Parent      int64  `json:"parent"`
 	Content     string `json:"content"`
 	Hidden      bool   `json:"hidden"`
 	ByAdmin     bool   `json:"byAdmin"`
@@ -119,14 +119,10 @@ type Thread struct {
 	FirstPostAt  int64  `json:"firstPostAt"`
 	LatestPostAt int64  `json:"latestPostAt"`
 	Amount       int    `json:"amount"`
-	ID           string `json:"id"`
+	ID           int64  `json:"id"`
 	Locked       bool   `json:"locked"`
+	Slug         string `json:"slug"`
 	URL          string `json:"url"`
-}
-
-type ThreadMapItem struct {
-	ID  string `json:"id"`
-	URL string `json:"url"`
 }
 
 type SendMessageContext struct {

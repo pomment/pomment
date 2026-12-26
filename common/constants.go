@@ -1,4 +1,4 @@
 package common
 
 const CachePostIDKeyPrefix = "pomment_post_id_"
-const CachePostURLKeyPrefix = "pomment_post_url_"
+const CachePostSlugKeyPrefix = "pomment_post_slug_"

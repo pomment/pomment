@@ -42,11 +42,6 @@ func AjaxError(c *gin.Context, code int, err error) {
 	})
 }
 
-func AjaxWrapJSONString(c *gin.Context, content string) {
-	c.Header("Content-Type", "application/json; charset=utf-8")
-	c.String(200, fmt.Sprintf("{\"code\":200,\"data\":%s}", content))
-}
-
 func AjaxJSONString(c *gin.Context, content string) {
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.String(200, content)

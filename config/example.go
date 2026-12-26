@@ -17,11 +17,6 @@ func InitExampleConfig(basePath string) (err error) {
 		return err
 	}
 
-	err = os.Mkdir(basePath+"/threads", os.ModePerm)
-	if err != nil {
-		return err
-	}
-
 	fileInfos := []FileInfo{
 		{Path: "/config.toml", Content: []byte("[system]\nhost = \"0.0.0.0\"\nport = 8080\nurl = \"https://cm.tcdw.net\"\n\n[admin]\nsalt = \"example_salt\"\n\n[[admin.user]]\nname = \"admin\"\nemail = \"admin@example.com\"\npassword = \"12345678abc\"\n\n[[admin.user]]\nname = \"admin2\"\nemail = \"admin2@example.com\"\npassword = \"12345678abc\"\n\n[email]\nenabled = false\nmode = \"mailgun\"\ntitle = \"You got new reply!\"\nsender = '\"example\" <noreply@example.com>'\nsmtpHost = \"smtp.example.com\"\nsmtpPort = 587\nsmtpUsername = \"postmaster@example.com\"\nsmtpPassword = \"12345678abc\"\nmailgunAPIKey = \"12345678\"\nmailgunDomain = \"mg.example.com\"\n\n[reCAPTCHA]\nenabled = false\nsecretKey = \"12345678abc\"\nminimumScore = 0.1\n\n[push]\nenabled = false\ngateway = \"http://localhost:8081\"\nsiteName = \"example_com\"\nsiteKey = \"example_key\"\n\n[redis]\nenabled = false\nhost = \"localhost\"\nport = 6379\npassword = \"\"\ndatabase = 0\n\n[avatar]\nuseSha256 = false\n"), Permission: 0644},
 		{Path: "/template/email.html", Content: []byte("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\">\n<head>\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n    <title>{{ Post.Name }} replied your post!</title>\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"/>\n</head>\n<body>\n    <p>Hey {{ ParentPost.Name }}, your post in <a href=\"{{ Thread.URL }}\">{{ Thread.Title }}</a>, got a new reply from {{ ParentPost.Name }}:</p>\n    <blockquote>{{ Post.Content }}</blockquote>\n    <p>You may want to reply the post <a href=\"{{ Thread.URL }}\">here</a>, or <a href=\"{{ UnsubscribeURL }}\">unsubscribe</a>.</p>\n</body>\n</html>\n"), Permission: 0644},

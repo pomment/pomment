@@ -3,12 +3,12 @@ package controller
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"github.com/pomment/pomment/auth"
-	"github.com/pomment/pomment/common"
-	"github.com/pomment/pomment/config"
-	"github.com/pomment/pomment/dao"
-	"github.com/pomment/pomment/model"
-	"github.com/pomment/pomment/utils"
+	"github.com/pomment/pomment/v2/auth"
+	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/config"
+	"github.com/pomment/pomment/v2/dao"
+	"github.com/pomment/pomment/v2/model"
+	"github.com/pomment/pomment/v2/utils"
 	"net/http"
 )
 
@@ -46,78 +46,78 @@ func Auth(c *gin.Context) {
 func ThreadList(c *gin.Context) {
 	list, err := model.GetThreadList()
 	if err != nil {
-		utils.AjaxError(c, http.StatusInternalServerError, err)
+		modelError(c, err)
 		return
 	}
-	var str = "["
-	for i, s := range list {
-		meta, err := dao.ReadTextFile(s, true)
-		if err != nil {
-			utils.AjaxError(c, http.StatusInternalServerError, err)
-			return
-		}
-		str += meta
-		if i < len(list)-1 {
-			str += ","
-		}
-	}
-	str += "]"
-	utils.AjaxWrapJSONString(c, str)
+	utils.AjaxSuccess(c, list)
 }
 
 // ThreadID 评论串单个
 func ThreadID(c *gin.Context) {
-	list, err := model.GetPostsByID(c.Param("id"))
-	if err != nil {
-		utils.AjaxError(c, http.StatusInternalServerError, err)
+	id, ok := paramID(c, "id")
+	if !ok {
 		return
 	}
-	utils.AjaxSuccess(c, *list)
+	list, err := model.GetPosts(id)
+	if err != nil {
+		modelError(c, err)
+		return
+	}
+	utils.AjaxSuccess(c, list)
 }
 
 // PostID 评论单个
 func PostID(c *gin.Context) {
-	item, err := model.GetPostByID(c.Param("threadId"), c.Param("postId"))
-	if err != nil {
-		utils.AjaxError(c, http.StatusNotFound, err)
+	threadID, ok := paramID(c, "threadId")
+	if !ok {
 		return
 	}
-	utils.AjaxSuccess(c, *item)
-}
-
-// ThreadMetaID 评论串元数据单个
-func ThreadMetaID(c *gin.Context) {
-	res, err := model.GetThreadMeta(c.Param("id"))
-	if err != nil {
-		// utils.AjaxError(c, http.StatusInternalServerError)
-		utils.AjaxSuccess(c, common.Thread{
-			ID: c.Param("id"),
-		})
+	postID, ok := paramID(c, "postId")
+	if !ok {
 		return
 	}
-	utils.AjaxSuccess(c, res)
+	item, err := model.GetPost(threadID, postID)
+	if err != nil {
+		modelError(c, err)
+		return
+	}
+	utils.AjaxSuccess(c, item)
 }
 
 // ThreadMetaIDEdit 评论串元数据单个编辑
 func ThreadMetaIDEdit(c *gin.Context) {
-	req := common.Thread{}
+	// 数据解析
+	req := model.EditThreadMetaArgs{}
 	err := c.BindJSON(&req)
 	if err != nil {
 		utils.AjaxError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = model.SetThreadMeta(req)
+	// 数据校验
+	validate := validator.New()
+	err = validate.Struct(req)
 	if err != nil {
-		utils.AjaxError(c, http.StatusInternalServerError, err)
+		utils.AjaxError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	utils.AjaxSuccess(c, req)
+	// 数据操作
+	res, err := model.EditThreadMeta(req)
+	if err != nil {
+		modelError(c, err)
+		return
+	}
+
+	utils.AjaxSuccess(c, res)
 }
 
 // PostsAddAdmin 新增评论
 func PostsAddAdmin(c *gin.Context) {
+	threadID, ok := paramID(c, "id")
+	if !ok {
+		return
+	}
 	// 数据解析
 	req := model.AppendPostAdminArgs{}
 	err := c.BindJSON(&req)
@@ -135,9 +135,9 @@ func PostsAddAdmin(c *gin.Context) {
 	}
 
 	// 数据操作
-	res, err := model.AppendPostAdmin(c.Param("id"), req)
+	res, err := model.AppendPostAdmin(threadID, req)
 	if err != nil {
-		utils.AjaxError(c, http.StatusInternalServerError, err)
+		modelError(c, err)
 		return
 	}
 
@@ -146,6 +146,10 @@ func PostsAddAdmin(c *gin.Context) {
 
 // PostsEdit 编辑评论
 func PostsEdit(c *gin.Context) {
+	threadID, ok := paramID(c, "id")
+	if !ok {
+		return
+	}
 	// 数据解析
 	req := common.Post{}
 	err := c.BindJSON(&req)
@@ -155,13 +159,13 @@ func PostsEdit(c *gin.Context) {
 	}
 
 	// 数据操作
-	err = model.EditPost(c.Param("id"), req, true)
+	res, err := model.EditPost(threadID, req)
 	if err != nil {
-		utils.AjaxError(c, http.StatusInternalServerError, err)
+		modelError(c, err)
 		return
 	}
 
-	utils.AjaxSuccess(c, req)
+	utils.AjaxSuccess(c, res)
 }
 
 // FCMTokenReplace 替换 FCM 令牌

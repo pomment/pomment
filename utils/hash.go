@@ -4,7 +4,7 @@ import (
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/pomment/pomment/config"
+	"github.com/pomment/pomment/v2/config"
 )
 
 func GetMailHash(text string) string {

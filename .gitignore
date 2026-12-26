@@ -2,3 +2,4 @@
 runtime/
 /pomment-go
 /pomment-go.exe
+/pomment.db*

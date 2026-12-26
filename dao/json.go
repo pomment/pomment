@@ -1,10 +1,8 @@
 package dao
 
 import (
-	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 )
 
@@ -41,12 +39,4 @@ func WriteJSON(p string, content string) (err error) {
 	_, err = jsonFile.WriteAt([]byte(content), n)
 
 	return nil
-}
-
-func GetThreadPath(id string) string {
-	return path.Join("threads", fmt.Sprintf("%s.json", id))
-}
-
-func GetThreadMetaPath(id string) string {
-	return path.Join("threads", fmt.Sprintf("%s.meta.json", id))
 }

@@ -2,15 +2,9 @@ package model
 
 import (
 	"encoding/json"
-	"github.com/pomment/pomment/dao"
+	"github.com/pomment/pomment/v2/dao"
 	"log"
-	"path/filepath"
 )
-
-func GetThreadList() (files []string, err error) {
-	files, err = filepath.Glob(filepath.Join(dao.BasePath, "threads/*.meta.json"))
-	return files, err
-}
 
 func LoadFCMTokenList() (list []string, err error) {
 	res, err := dao.ReadJSON("fcm-tokens.json")

@@ -1,15 +1,19 @@
 package pomment
 
 import (
-	"github.com/pomment/pomment/config"
-	"github.com/pomment/pomment/dao"
+	"github.com/pomment/pomment/v2/config"
+	"github.com/pomment/pomment/v2/dao"
 	"path"
 )
 
-// InitConfig Initialize Pomment from config file
+// InitConfig Initialize Pomment from config file and open its database
 func InitConfig(basePath string) (err error) {
 	dao.InitDataBasePath(path.Join(basePath))
-	return config.InitConfig(basePath)
+	err = config.InitConfig(basePath)
+	if err != nil {
+		return err
+	}
+	return dao.OpenDatabase()
 }
 
 func InitExampleConfig(basePath string) (err error) {

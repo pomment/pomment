@@ -3,8 +3,8 @@ package middleware
 import (
 	"errors"
 	"github.com/gin-gonic/gin"
-	"github.com/pomment/pomment/auth"
-	"github.com/pomment/pomment/utils"
+	"github.com/pomment/pomment/v2/auth"
+	"github.com/pomment/pomment/v2/utils"
 	"net/http"
 	"strings"
 )

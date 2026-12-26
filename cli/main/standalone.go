@@ -4,19 +4,16 @@ import (
 	"fmt"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/pomment/pomment"
-	"github.com/pomment/pomment/config"
-	"github.com/pomment/pomment/dao"
+	"github.com/pomment/pomment/v2"
+	"github.com/pomment/pomment/v2/config"
+	"github.com/pomment/pomment/v2/dao"
 	"log"
-	"path"
 )
 
 func StartStandaloneServer(basePath string) error {
 	// 读取配置文件
 	log.Println("Initializing configuration...")
-	dao.InitDataBasePath(path.Join(basePath))
-	err := config.InitConfig(basePath)
-
+	err := pomment.InitConfig(basePath)
 	if err != nil {
 		log.Fatal(err)
 	}

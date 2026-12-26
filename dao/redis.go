@@ -3,8 +3,9 @@ package dao
 import (
 	"context"
 	"errors"
-	"github.com/pomment/pomment/common"
+	"github.com/pomment/pomment/v2/common"
 	"github.com/redis/go-redis/v9"
+	"strconv"
 	"time"
 )
 
@@ -83,10 +84,10 @@ func DeleteCacheForThread(item *common.Thread) (err error) {
 	if !isEnabled {
 		return nil
 	}
-	err = DeleteCache(common.CachePostIDKeyPrefix + item.ID)
+	err = DeleteCache(common.CachePostIDKeyPrefix + strconv.FormatInt(item.ID, 10))
 	if err != nil {
 		return err
 	}
-	err = DeleteCache(common.CachePostURLKeyPrefix + item.URL)
+	err = DeleteCache(common.CachePostSlugKeyPrefix + item.Slug)
 	return err
 }

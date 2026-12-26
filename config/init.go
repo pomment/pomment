@@ -3,9 +3,9 @@ package config
 import (
 	"github.com/hoisie/mustache"
 	"github.com/pelletier/go-toml/v2"
-	"github.com/pomment/pomment/common"
-	"github.com/pomment/pomment/dao"
-	"github.com/pomment/pomment/utils/recaptcha"
+	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/dao"
+	"github.com/pomment/pomment/v2/utils/recaptcha"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,22 +43,22 @@ func InitConfig(basePath string) (err error) {
 	// 邮件模板读取
 	{
 		collection := Content.WebTemplate
-		bodyRaw, err := dao.ReadTextFile("template/email.html", false)
+		bodyRaw, err := dao.ReadTextFile("template/email.html")
 		if err != nil {
 			return err
 		}
 
-		unsubscribeConfirmRaw, err := dao.ReadTextFile("template/unsubscribe.html", false)
+		unsubscribeConfirmRaw, err := dao.ReadTextFile("template/unsubscribe.html")
 		if err != nil {
 			return err
 		}
 
-		unsubscribeSuccessRaw, err := dao.ReadTextFile("template/unsubscribe_success.html", false)
+		unsubscribeSuccessRaw, err := dao.ReadTextFile("template/unsubscribe_success.html")
 		if err != nil {
 			return err
 		}
 
-		unsubscribeErrorRaw, err := dao.ReadTextFile("template/unsubscribe_error.html", false)
+		unsubscribeErrorRaw, err := dao.ReadTextFile("template/unsubscribe_error.html")
 		if err != nil {
 			return err
 		}

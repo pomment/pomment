@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/golang-jwt/jwt"
-	"github.com/pomment/pomment/common"
-	"github.com/pomment/pomment/config"
+	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/config"
 	"golang.org/x/crypto/bcrypt"
 	"time"
 )

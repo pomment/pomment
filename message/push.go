@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-resty/resty/v2"
-	"github.com/pomment/pomment/common"
-	"github.com/pomment/pomment/config"
+	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/config"
 	"net/http"
-	//"github.com/pomment/pomment/model"
+	//"github.com/pomment/pomment/v2/model"
 )
 
 // PushToClient 将评论提醒推送到手机客户端

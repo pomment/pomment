@@ -1,105 +1,76 @@
 package model
 
 import (
-	"encoding/json"
+	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
-	"github.com/pomment/pomment/common"
-	"github.com/pomment/pomment/config"
-	"github.com/pomment/pomment/dao"
-	"github.com/pomment/pomment/message"
-	"github.com/pomment/pomment/utils"
-	"github.com/pomment/pomment/utils/recaptcha"
-	"path"
+	"github.com/pomment/pomment/v2/common"
+	"github.com/pomment/pomment/v2/config"
+	"github.com/pomment/pomment/v2/dao"
+	"github.com/pomment/pomment/v2/message"
+	"github.com/pomment/pomment/v2/utils"
+	"github.com/pomment/pomment/v2/utils/recaptcha"
 	"strings"
 	"time"
 )
 
-func GetPostsByID(id string) (outItem *[]common.Post, err error) {
-	res, err := dao.ReadJSON(dao.GetThreadPath(id))
-	if err != nil {
-		return nil, err
+const postColumns = "id, name, email, email_hashed, website, parent, content, hidden, by_admin, receive_email, edit_key, created_at, updated_at, orig_content, avatar, rating"
+
+func scanPost(row scanner) (item common.Post, err error) {
+	err = row.Scan(&item.ID, &item.Name, &item.Email, &item.EmailHashed, &item.Website, &item.Parent, &item.Content,
+		&item.Hidden, &item.ByAdmin, &item.ReceiveEmail, &item.EditKey, &item.CreatedAt, &item.UpdatedAt,
+		&item.OrigContent, &item.Avatar, &item.Rating)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
 	}
-
-	var item *[]common.Post
-
-	err = json.Unmarshal([]byte(res), &item)
-	if err != nil {
-		return nil, err
-	}
-
-	return item, nil
+	return item, err
 }
 
-func GetPostsByURL(url string) (outItem *[]common.Post, err error) {
-	relation, err := GetThreadRelationByURL(url)
-	if err != nil {
-		return nil, err
-	}
-	return GetPostsByID(relation.ID)
+func scanPostSimple(row scanner) (item common.PostSimple, err error) {
+	err = row.Scan(&item.ID, &item.Name, &item.EmailHashed, &item.Website, &item.Parent, &item.Content,
+		&item.Hidden, &item.ByAdmin, &item.CreatedAt, &item.UpdatedAt, &item.Avatar)
+	return item, err
 }
 
-func GetPostByID(threadID string, postID string) (post *common.Post, err error) {
-	posts, err := GetPostsByID(threadID)
+// GetPosts 获取评论串的全部评论（包含隐藏评论）
+func GetPosts(threadID int64) (list []common.Post, err error) {
+	return queryAll(scanPost, "SELECT "+postColumns+" FROM posts WHERE thread_id = ? ORDER BY created_at, id", threadID)
+}
+
+// GetPostsSimple 获取评论串的公开评论（不含隐藏评论和私密字段）
+func GetPostsSimple(threadID int64) (list []common.PostSimple, err error) {
+	return queryAll(scanPostSimple, `
+SELECT id, name, email_hashed, website, parent, content, hidden, by_admin, created_at, updated_at, avatar
+FROM posts WHERE thread_id = ? AND hidden = 0 ORDER BY created_at, id`, threadID)
+}
+
+// GetPost 获取单个评论
+func GetPost(threadID int64, postID int64) (post common.Post, err error) {
+	return scanPost(dao.DB.QueryRow("SELECT "+postColumns+" FROM posts WHERE thread_id = ? AND id = ?", threadID, postID))
+}
+
+// insertPost 写入评论。post.ID 为 0 时由数据库分配。
+func insertPost(q querier, threadID int64, post common.Post) (id int64, err error) {
+	res, err := q.Exec("INSERT INTO posts (thread_id, "+postColumns+") VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		threadID, post.ID, post.Name, post.Email, post.EmailHashed, post.Website, post.Parent, post.Content,
+		post.Hidden, post.ByAdmin, post.ReceiveEmail, post.EditKey, post.CreatedAt, post.UpdatedAt,
+		post.OrigContent, post.Avatar, post.Rating)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	for _, e := range *posts {
-		if e.ID == postID {
-			return &e, nil
+	return res.LastInsertId()
+}
+
+// approvePost 公开等待 reCAPTCHA 结果的评论，并记录评分
+func approvePost(threadID int64, postID int64, rating float64) (err error) {
+	return inTx(func(tx *sql.Tx) (err error) {
+		_, err = tx.Exec("UPDATE posts SET hidden = 0, rating = ? WHERE id = ?", rating, postID)
+		if err != nil {
+			return err
 		}
-	}
-	return nil, errors.New("unable to find post")
-}
-
-func GetPostsSimpleByID(id string) (outItem *[]common.PostSimple, err error) {
-	res, err := dao.ReadJSON(dao.GetThreadPath(id))
-	if err != nil {
-		return nil, err
-	}
-
-	var item *[]common.PostSimple
-	var builtItem []common.PostSimple
-
-	err = json.Unmarshal([]byte(res), &item)
-	if err != nil {
-		return nil, err
-	}
-
-	// 过滤隐藏的评论
-	for _, e := range *item {
-		if !e.Hidden {
-			builtItem = append(builtItem, e)
-		}
-	}
-
-	return &builtItem, nil
-}
-
-func GetPostsSimpleByURL(url string) (outItem *[]common.PostSimple, err error) {
-	relation, err := GetThreadRelationByURL(url)
-	if err != nil {
-		return nil, err
-	}
-	return GetPostsSimpleByID(relation.ID)
-}
-
-func AppendPostAndSave(id string, item common.Post) (err error) {
-	posts, err := GetPostsByID(id)
-	if err != nil {
+		_, err = refreshThreadMeta(tx, threadID)
 		return err
-	}
-
-	*posts = append(*posts, item)
-
-	res, err := json.Marshal(*posts)
-	if err != nil {
-		return err
-	}
-
-	err = dao.WriteJSON(path.Join("threads", fmt.Sprintf("%s.json", id)), string(res))
-	return err
+	})
 }
 
 func AppendPostBackgroundJob(post common.Post, thread common.Thread, challengeResponse string) (err error) {
@@ -112,10 +83,7 @@ func AppendPostBackgroundJob(post common.Post, thread common.Thread, challengeRe
 			fmt.Println(err)
 		}
 
-		post.Hidden = false
-		post.Rating = float64(score)
-
-		err = EditPost(thread.ID, post, false)
+		err = approvePost(thread.ID, post.ID, float64(score))
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -123,6 +91,9 @@ func AppendPostBackgroundJob(post common.Post, thread common.Thread, challengeRe
 
 	// 删除缓存
 	err = dao.DeleteCacheForThread(&thread)
+	if err != nil {
+		fmt.Printf("Unable to delete cache: %s\n", err)
+	}
 
 	// 手机推送
 	tokenList, err := LoadFCMTokenList()
@@ -145,13 +116,13 @@ func SendNotifyEmail(post common.Post, thread common.Thread) (err error) {
 		return nil
 	}
 	fmt.Println("Sending email...")
-	if post.Parent != "" {
-		parentPost, err := GetPostByID(thread.ID, post.Parent)
+	if post.Parent != 0 {
+		parentPost, err := GetPost(thread.ID, post.Parent)
 		if err != nil {
 			fmt.Printf("Finding parent post error, do not send notify: %s\n", err)
 			return nil
 		}
-		err = message.SendEmail(parentPost.Email, post, *parentPost, thread)
+		err = message.SendEmail(parentPost.Email, post, parentPost, thread)
 	} else {
 		fmt.Println("Parent post not set, do not send notify.")
 	}
@@ -159,10 +130,10 @@ func SendNotifyEmail(post common.Post, thread common.Thread) (err error) {
 }
 
 type AppendPostUserArgs struct {
-	ID                string `json:"id"`
+	Slug              string `json:"slug" validate:"required"`
 	URL               string `json:"url" validate:"required"`
 	Title             string `json:"title" validate:"required"`
-	Parent            string `json:"parent"`
+	Parent            int64  `json:"parent"`
 	Name              string `json:"name" validate:"required"`
 	Email             string `json:"email" validate:"required,email"`
 	Website           string `json:"website"`
@@ -172,15 +143,6 @@ type AppendPostUserArgs struct {
 }
 
 func AppendPostUser(req AppendPostUserArgs) (post common.Post, err error) {
-	var meta *common.Thread
-
-	// 获取评论元数据
-	// 使用 URL 查询 meta
-	meta, err = GetThreadMetaForSubmit(req.URL, req.Title, req.ID)
-	if err != nil {
-		return common.Post{}, err
-	}
-
 	// 过滤非法 URL
 	isHttp := strings.HasPrefix(req.Website, "http://")
 	isHttps := strings.HasPrefix(req.Website, "https://")
@@ -192,7 +154,6 @@ func AppendPostUser(req AppendPostUserArgs) (post common.Post, err error) {
 	now := time.Now()
 	sec := now.Unix() * 1000
 	post = common.Post{
-		ID:           uuid.New().String(),
 		Name:         req.Name,
 		Email:        req.Email,
 		EmailHashed:  utils.GetMailHash(req.Email),
@@ -207,26 +168,35 @@ func AppendPostUser(req AppendPostUserArgs) (post common.Post, err error) {
 		UpdatedAt:    sec,
 	}
 
-	// 保存评论数据
-	err = AppendPostAndSave(meta.ID, post)
+	// 保存评论数据，更新元数据
+	var thread common.Thread
+	err = inTx(func(tx *sql.Tx) (err error) {
+		thread, err = threadForSubmit(tx, req.Slug, req.URL, req.Title)
+		if err != nil {
+			return err
+		}
+		if thread.Locked {
+			return ErrThreadLocked
+		}
+		post.ID, err = insertPost(tx, thread.ID, post)
+		if err != nil {
+			return err
+		}
+		thread, err = refreshThreadMeta(tx, thread.ID)
+		return err
+	})
 	if err != nil {
 		return common.Post{}, err
 	}
 
-	// 删除缓存 - 先删除缓存确保获取最新数据
-	err = dao.DeleteCacheForThread(meta)
-	if err != nil {
-		return common.Post{}, err
-	}
-
-	// 更新元数据
-	meta, err = UpdateThreadMeta(meta.ID)
+	// 删除缓存
+	err = dao.DeleteCacheForThread(&thread)
 	if err != nil {
 		return common.Post{}, err
 	}
 
 	go func() {
-		err := AppendPostBackgroundJob(post, *meta, req.ChallengeResponse)
+		err := AppendPostBackgroundJob(post, thread, req.ChallengeResponse)
 		if err != nil {
 			fmt.Printf("Error when executing background tasks: %s\n", err)
 		}
@@ -238,22 +208,15 @@ func AppendPostUser(req AppendPostUserArgs) (post common.Post, err error) {
 type AppendPostAdminArgs struct {
 	Name    string `json:"name" validate:"required"`
 	Email   string `json:"email" validate:"required"`
-	Parent  string `json:"parent"`
+	Parent  int64  `json:"parent"`
 	Content string `json:"content" validate:"required"`
 }
 
-func AppendPostAdmin(threadID string, req AppendPostAdminArgs) (post common.Post, err error) {
-	// 获取评论元数据
-	meta, err := GetThreadMeta(threadID)
-	if err != nil {
-		return common.Post{}, err
-	}
-
+func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post, err error) {
 	// 构建评论
 	now := time.Now()
 	sec := now.Unix() * 1000
 	post = common.Post{
-		ID:           uuid.New().String(),
 		Name:         req.Name,
 		Email:        req.Email,
 		EmailHashed:  utils.GetMailHash(req.Email),
@@ -269,100 +232,81 @@ func AppendPostAdmin(threadID string, req AppendPostAdminArgs) (post common.Post
 		UpdatedAt:    sec,
 	}
 
-	// 保存评论数据
-	err = AppendPostAndSave(meta.ID, post)
+	// 保存评论数据，更新元数据
+	err = inTx(func(tx *sql.Tx) (err error) {
+		_, err = scanThread(tx.QueryRow("SELECT "+threadColumns+" FROM threads WHERE id = ?", threadID))
+		if err != nil {
+			return err
+		}
+		post.ID, err = insertPost(tx, threadID, post)
+		if err != nil {
+			return err
+		}
+		_, err = refreshThreadMeta(tx, threadID)
+		return err
+	})
 	if err != nil {
 		return common.Post{}, err
 	}
-
-	// 更新元数据
-	meta, err = UpdateThreadMeta(meta.ID)
 
 	return post, nil
 }
 
 // EditPost 编辑评论
-func EditPost(threadID string, post common.Post, alterEditTime bool) (err error) {
-	posts, err := GetPostsByID(threadID)
-	if err != nil {
-		return err
-	}
+func EditPost(threadID int64, post common.Post) (updated common.Post, err error) {
+	post.UpdatedAt = time.Now().Unix() * 1000
 
-	// 当前时间
-	now := time.Now()
-	sec := now.Unix() * 1000
-
-	// 重建数组
-	var newPosts []common.Post
-	for _, e := range *posts {
-		if e.ID == post.ID {
-			updatedAt := post.UpdatedAt
-			if alterEditTime {
-				updatedAt = sec
-			}
-			newPosts = append(newPosts, common.Post{
-				ID:           post.ID,
-				Name:         post.Name,
-				Email:        post.Email,
-				EmailHashed:  post.EmailHashed,
-				Website:      post.Website,
-				Parent:       post.Parent,
-				Content:      post.Content,
-				Hidden:       post.Hidden,
-				ByAdmin:      post.ByAdmin,
-				ReceiveEmail: post.ReceiveEmail,
-				EditKey:      post.EditKey,
-
-				CreatedAt:   post.CreatedAt,
-				UpdatedAt:   updatedAt,
-				OrigContent: post.OrigContent,
-
-				Avatar: post.Avatar,
-				Rating: post.Rating,
-			})
-		} else {
-			newPosts = append(newPosts, e)
+	err = inTx(func(tx *sql.Tx) (err error) {
+		updated, err = scanPost(tx.QueryRow(`
+UPDATE posts SET
+  name = ?, email = ?, email_hashed = ?, website = ?, parent = ?, content = ?, hidden = ?, by_admin = ?,
+  receive_email = ?, edit_key = ?, created_at = ?, updated_at = ?, orig_content = ?, avatar = ?, rating = ?
+WHERE thread_id = ? AND id = ? RETURNING `+postColumns,
+			post.Name, post.Email, post.EmailHashed, post.Website, post.Parent, post.Content, post.Hidden, post.ByAdmin,
+			post.ReceiveEmail, post.EditKey, post.CreatedAt, post.UpdatedAt, post.OrigContent, post.Avatar, post.Rating,
+			threadID, post.ID))
+		if err != nil {
+			return err
 		}
-	}
 
-	// 保存
-	res, err := json.Marshal(newPosts)
-	if err != nil {
+		// 隐藏状态和发布时间可能改变
+		_, err = refreshThreadMeta(tx, threadID)
 		return err
-	}
-
-	err = dao.WriteJSON(path.Join("threads", fmt.Sprintf("%s.json", threadID)), string(res))
-	return err
+	})
+	return updated, err
 }
 
-func ConfirmUnsubscribe(postID string, threadID string, editKey string) (post *common.Post, thread *common.Thread, err error) {
-	post, err = GetPostByID(threadID, postID)
+func ConfirmUnsubscribe(postID int64, threadID int64, editKey string) (post common.Post, thread common.Thread, err error) {
+	post, err = GetPost(threadID, postID)
 	if err != nil {
-		return nil, nil, err
+		return common.Post{}, common.Thread{}, err
 	}
 
 	thread, err = GetThreadMeta(threadID)
 	if err != nil {
-		return nil, nil, err
+		return common.Post{}, common.Thread{}, err
 	}
 
 	if post.EditKey != editKey {
-		return nil, nil, errors.New("editKey is not correct")
+		return common.Post{}, common.Thread{}, errors.New("editKey is not correct")
 	}
 	return post, thread, nil
 }
 
-func PerformUnsubscribe(postID string, threadID string, editKey string, userConfirmed bool) (post *common.Post, thread *common.Thread, err error) {
+func PerformUnsubscribe(postID int64, threadID int64, editKey string, userConfirmed bool) (post common.Post, thread common.Thread, err error) {
 	if !userConfirmed {
-		return nil, nil, errors.New("user is not confirmed")
+		return common.Post{}, common.Thread{}, errors.New("user is not confirmed")
 	}
 
 	post, thread, err = ConfirmUnsubscribe(postID, threadID, editKey)
-	post.ReceiveEmail = false
-	err = EditPost(thread.ID, *post, false)
 	if err != nil {
-		return nil, nil, err
+		return common.Post{}, common.Thread{}, err
 	}
 
-	return post, thread, err
+	_, err = dao.DB.Exec("UPDATE posts SET receive_email = 0 WHERE id = ?", postID)
+	if err != nil {
+		return common.Post{}, common.Thread{}, err
+	}
+	post.ReceiveEmail = false
+	return post, thread, nil
 }
