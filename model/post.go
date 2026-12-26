@@ -264,25 +264,47 @@ func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post,
 	return post, nil
 }
 
+// EditPostArgs 评论中可以编辑的字段。没有提交的字段为 nil，保持原值。
+type EditPostArgs struct {
+	ID           int64   `json:"id" validate:"required"`
+	Name         *string `json:"name"`
+	Email        *string `json:"email"`
+	Website      *string `json:"website"`
+	Content      *string `json:"content"`
+	Hidden       *bool   `json:"hidden"`
+	ByAdmin      *bool   `json:"byAdmin"`
+	ReceiveEmail *bool   `json:"receiveEmail"`
+}
+
 // EditPost 编辑评论
-func EditPost(threadID int64, post common.Post) (updated common.Post, err error) {
-	post.UpdatedAt = time.Now().Unix() * 1000
+func EditPost(threadID int64, req EditPostArgs) (updated common.Post, err error) {
+	var emailHashed *string
+	if req.Email != nil {
+		hash := utils.GetMailHash(*req.Email)
+		emailHashed = &hash
+	}
 
 	var thread common.Thread
 	err = inTx(func(tx *sql.Tx) (err error) {
 		updated, err = scanPost(tx.QueryRow(`
 UPDATE posts SET
-  name = ?, email = ?, email_hashed = ?, website = ?, parent = ?, content = ?, hidden = ?, by_admin = ?,
-  receive_email = ?, edit_key = ?, created_at = ?, updated_at = ?, orig_content = ?, avatar = ?, rating = ?
+  name = COALESCE(?, name),
+  email = COALESCE(?, email),
+  email_hashed = CASE WHEN ? = email THEN email_hashed ELSE COALESCE(?, email_hashed) END,
+  website = COALESCE(?, website),
+  content = COALESCE(?, content),
+  hidden = COALESCE(?, hidden),
+  by_admin = COALESCE(?, by_admin),
+  receive_email = COALESCE(?, receive_email),
+  updated_at = ?
 WHERE thread_id = ? AND id = ? RETURNING `+postColumns,
-			post.Name, post.Email, post.EmailHashed, post.Website, post.Parent, post.Content, post.Hidden, post.ByAdmin,
-			post.ReceiveEmail, post.EditKey, post.CreatedAt, post.UpdatedAt, post.OrigContent, post.Avatar, post.Rating,
-			threadID, post.ID))
+			req.Name, req.Email, req.Email, emailHashed, req.Website, req.Content, req.Hidden, req.ByAdmin,
+			req.ReceiveEmail, time.Now().Unix()*1000, threadID, req.ID))
 		if err != nil {
 			return err
 		}
 
-		// 隐藏状态和发布时间可能改变
+		// 隐藏状态可能改变
 		thread, err = refreshThreadMeta(tx, threadID)
 		return err
 	})

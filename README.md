@@ -26,3 +26,4 @@ API changes:
 - Threads have a `slug`, which is what identifies them. `thread/meta/byUrl`, `thread/meta/byUrls` and `posts/byUrl` are replaced by `thread/meta/bySlug`, `thread/meta/bySlugs` and `posts/bySlug`.
 - `posts/add` requires `slug` and no longer accepts `id`. It returns 403 if the thread is locked.
 - `PUT admin/thread/meta` only changes `slug`, `url`, `title` and `locked`.
+- `PUT admin/posts/:id` only changes `name`, `email`, `website`, `content`, `hidden`, `byAdmin` and `receiveEmail`. Omitted fields keep their value.

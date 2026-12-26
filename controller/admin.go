@@ -4,7 +4,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/pomment/pomment/v2/auth"
-	"github.com/pomment/pomment/v2/common"
 	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
 	"github.com/pomment/pomment/v2/model"
@@ -151,8 +150,16 @@ func PostsEdit(c *gin.Context) {
 		return
 	}
 	// 数据解析
-	req := common.Post{}
+	req := model.EditPostArgs{}
 	err := c.BindJSON(&req)
+	if err != nil {
+		utils.AjaxError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	// 数据校验
+	validate := validator.New()
+	err = validate.Struct(req)
 	if err != nil {
 		utils.AjaxError(c, http.StatusBadRequest, err)
 		return

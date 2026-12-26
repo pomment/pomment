@@ -6,7 +6,6 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/mail"
 	"net/textproto"
 	"net/url"
@@ -15,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/pomment/pomment/v2/auth"
 	"github.com/pomment/pomment/v2/common"
 	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
@@ -24,21 +21,7 @@ import (
 )
 
 func TestReplyNotification(t *testing.T) {
-	dir := t.TempDir()
-	if err := InitExampleConfig(dir); err != nil {
-		t.Fatal(err)
-	}
-	if err := InitConfig(dir); err != nil {
-		t.Fatal(err)
-	}
-	defer dao.CloseDatabase()
-
-	gin.SetMode(gin.TestMode)
-	engine := gin.New()
-	InitStandaloneRoutes(engine, "/api")
-	server := httptest.NewServer(engine)
-	defer server.Close()
-
+	server := startServer(t)
 	port, messages := startSMTP(t)
 	config.Content.System.URL = server.URL + "/api/"
 	config.Content.Email.Enabled = true
@@ -101,18 +84,11 @@ INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, co
 		t.Error("opening the link unsubscribed without confirmation")
 	}
 
-	config.Content.Admin.User = []common.PommentConfigAdminUser{{Name: "admin"}}
-	token, err := auth.GenerateToken("admin")
-	if err != nil {
-		t.Fatal(err)
+	status := adminRequest(t, server, http.MethodPost, "posts/7",
+		`{"name":"Boss","email":"boss@example.com","parent":1,"content":"hello"}`)
+	if status != http.StatusOK {
+		t.Fatalf("got status %d", status)
 	}
-	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/admin/posts/7",
-		strings.NewReader(`{"name":"Boss","email":"boss@example.com","parent":1,"content":"hello"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	expectOK(http.DefaultClient.Do(req))
 	select {
 	case raw := <-messages:
 		body = htmlPart(t, raw)
