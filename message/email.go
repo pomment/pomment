@@ -22,8 +22,8 @@ func SendEmailMailgun(sendEmailContext common.SendEmailContext) (err error) {
 	body := sendEmailContext.Body
 	recipient := sendEmailContext.Recipient
 
-	message := mg.NewMessage(sender, subject, html2text.HTML2Text(body), recipient)
-	message.SetHtml(body)
+	message := mailgun.NewMessage(sender, subject, html2text.HTML2Text(body), recipient)
+	message.SetHTML(body)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
