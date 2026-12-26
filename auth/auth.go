@@ -58,12 +58,11 @@ func ValidateToken(token string) (username string, err error) {
 		// hmacSampleSecret is a []byte containing your secret, e.g. []byte("my_secret_key")
 		return []byte(config.Content.Admin.Salt), nil
 	})
-
-	claims, ok := tokenObj.Claims.(jwt.MapClaims)
-	if !(ok && tokenObj.Valid) {
+	if err != nil {
 		return "", err
 	}
 
+	claims := tokenObj.Claims.(jwt.MapClaims)
 	_, err = FindUserByName(claims["username"])
 	if err != nil {
 		return "", err
