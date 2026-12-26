@@ -252,6 +252,14 @@ func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post,
 		return common.Post{}, err
 	}
 
+	// 手机推送是发给管理员的，这里只发送邮件
+	go func() {
+		err := SendNotifyEmail(post, thread)
+		if err != nil {
+			fmt.Printf("Unable to send reply email: %s\n", err)
+		}
+	}()
+
 	return post, nil
 }
 

@@ -13,8 +13,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pomment/pomment/v2/auth"
 	"github.com/pomment/pomment/v2/common"
 	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
@@ -97,6 +99,28 @@ INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, co
 	expectOK(http.Get(link))
 	if reply(ann, true) == "" {
 		t.Error("opening the link unsubscribed without confirmation")
+	}
+
+	config.Content.Admin.User = []common.PommentConfigAdminUser{{Name: "admin"}}
+	token, err := auth.GenerateToken("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/admin/posts/7",
+		strings.NewReader(`{"name":"Boss","email":"boss@example.com","parent":1,"content":"hello"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	expectOK(http.DefaultClient.Do(req))
+	select {
+	case raw := <-messages:
+		body = htmlPart(t, raw)
+		if !strings.Contains(body, "got a new reply from Boss:") || !strings.Contains(body, link) {
+			t.Errorf("unexpected email for an admin reply: %q", body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("not notified about an admin reply")
 	}
 	expectOK(http.PostForm(link, url.Values{"userConfirmed": {"true"}}))
 	if reply(ann, true) != "" {
