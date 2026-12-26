@@ -65,7 +65,12 @@ type EditThreadMetaArgs struct {
 
 // EditThreadMeta 编辑评论串元数据。评论计数和首末评论时间由评论数据得出，不接受编辑。
 func EditThreadMeta(req EditThreadMetaArgs) (item common.Thread, err error) {
+	var previous common.Thread
 	err = inTx(func(tx *sql.Tx) (err error) {
+		previous, err = scanThread(tx.QueryRow("SELECT "+threadColumns+" FROM threads WHERE id = ?", req.ID))
+		if err != nil {
+			return err
+		}
 		item, err = scanThread(tx.QueryRow(
 			"UPDATE threads SET slug = ?, url = ?, title = ?, locked = ? WHERE id = ? RETURNING "+threadColumns,
 			req.Slug, req.URL, req.Title, req.Locked, req.ID))
@@ -76,7 +81,17 @@ func EditThreadMeta(req EditThreadMetaArgs) (item common.Thread, err error) {
 	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 		err = ErrSlugTaken
 	}
-	return item, err
+	if err != nil {
+		return common.Thread{}, err
+	}
+
+	// 删除缓存。slug 可能改变，旧 slug 的缓存也要删除。
+	err = dao.DeleteCacheForThreads(previous, item)
+	if err != nil {
+		return common.Thread{}, err
+	}
+
+	return item, nil
 }
 
 func insertThread(q querier, item common.Thread) (id int64, err error) {
@@ -103,7 +118,11 @@ func refreshThreadMeta(q querier, id int64) (item common.Thread, err error) {
 	return scanThread(q.QueryRow(refreshThreadSQL+" WHERE id = ? RETURNING "+threadColumns, id))
 }
 
+// UpdateAllThreadMeta 重新统计所有评论串，并删除它们的缓存
 func UpdateAllThreadMeta() (err error) {
-	_, err = dao.DB.Exec(refreshThreadSQL)
-	return err
+	threads, err := queryAll(scanThread, refreshThreadSQL+" RETURNING "+threadColumns)
+	if err != nil {
+		return err
+	}
+	return dao.DeleteCacheForThreads(threads...)
 }

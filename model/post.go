@@ -90,7 +90,7 @@ func AppendPostBackgroundJob(post common.Post, thread common.Thread, challengeRe
 	}
 
 	// 删除缓存
-	err = dao.DeleteCacheForThread(&thread)
+	err = dao.DeleteCacheForThreads(thread)
 	if err != nil {
 		fmt.Printf("Unable to delete cache: %s\n", err)
 	}
@@ -190,7 +190,7 @@ func AppendPostUser(req AppendPostUserArgs) (post common.Post, err error) {
 	}
 
 	// 删除缓存
-	err = dao.DeleteCacheForThread(&thread)
+	err = dao.DeleteCacheForThreads(thread)
 	if err != nil {
 		return common.Post{}, err
 	}
@@ -233,6 +233,7 @@ func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post,
 	}
 
 	// 保存评论数据，更新元数据
+	var thread common.Thread
 	err = inTx(func(tx *sql.Tx) (err error) {
 		_, err = scanThread(tx.QueryRow("SELECT "+threadColumns+" FROM threads WHERE id = ?", threadID))
 		if err != nil {
@@ -242,9 +243,15 @@ func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post,
 		if err != nil {
 			return err
 		}
-		_, err = refreshThreadMeta(tx, threadID)
+		thread, err = refreshThreadMeta(tx, threadID)
 		return err
 	})
+	if err != nil {
+		return common.Post{}, err
+	}
+
+	// 删除缓存
+	err = dao.DeleteCacheForThreads(thread)
 	if err != nil {
 		return common.Post{}, err
 	}
@@ -256,6 +263,7 @@ func AppendPostAdmin(threadID int64, req AppendPostAdminArgs) (post common.Post,
 func EditPost(threadID int64, post common.Post) (updated common.Post, err error) {
 	post.UpdatedAt = time.Now().Unix() * 1000
 
+	var thread common.Thread
 	err = inTx(func(tx *sql.Tx) (err error) {
 		updated, err = scanPost(tx.QueryRow(`
 UPDATE posts SET
@@ -270,10 +278,20 @@ WHERE thread_id = ? AND id = ? RETURNING `+postColumns,
 		}
 
 		// 隐藏状态和发布时间可能改变
-		_, err = refreshThreadMeta(tx, threadID)
+		thread, err = refreshThreadMeta(tx, threadID)
 		return err
 	})
-	return updated, err
+	if err != nil {
+		return common.Post{}, err
+	}
+
+	// 删除缓存
+	err = dao.DeleteCacheForThreads(thread)
+	if err != nil {
+		return common.Post{}, err
+	}
+
+	return updated, nil
 }
 
 func ConfirmUnsubscribe(postID int64, threadID int64, editKey string) (post common.Post, thread common.Thread, err error) {

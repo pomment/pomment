@@ -52,20 +52,6 @@ func GetCache(key string) (v string, e error) {
 	return val, nil
 }
 
-func DeleteCache(key string) (e error) {
-	if !isEnabled {
-		return nil
-	}
-	_, err := RedisClient.Del(ctx, key).Result()
-	if errors.Is(err, redis.Nil) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
 func DeleteAllCache() (e error) {
 	if !isEnabled {
 		return nil
@@ -80,14 +66,14 @@ func DeleteAllCache() (e error) {
 	return nil
 }
 
-func DeleteCacheForThread(item *common.Thread) (err error) {
-	if !isEnabled {
+// DeleteCacheForThreads 删除评论串的评论列表缓存
+func DeleteCacheForThreads(threads ...common.Thread) (err error) {
+	if !isEnabled || len(threads) == 0 {
 		return nil
 	}
-	err = DeleteCache(common.CachePostIDKeyPrefix + strconv.FormatInt(item.ID, 10))
-	if err != nil {
-		return err
+	keys := make([]string, 0, len(threads)*2)
+	for _, e := range threads {
+		keys = append(keys, common.CachePostIDKeyPrefix+strconv.FormatInt(e.ID, 10), common.CachePostSlugKeyPrefix+e.Slug)
 	}
-	err = DeleteCache(common.CachePostSlugKeyPrefix + item.Slug)
-	return err
+	return RedisClient.Del(ctx, keys...).Err()
 }
