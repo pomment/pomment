@@ -2,11 +2,19 @@
 
 Comments are stored in `pomment.db` (SQLite), next to `config.toml`. The file is created on first start.
 
+## Installing
+
+Download the archive for your platform from [Releases](https://github.com/pomment/pomment/releases). It contains `pomment-go` and an `example/` directory.
+
+For a new site, copy the contents of `example/` next to the binary, edit `config.toml`, and replace at least `salt` and the admin users. Then run `pomment-go start` in that directory. To upgrade, only replace the binary.
+
 ## Building
 
 `make` builds the dashboard and embeds it in `pomment-go`. It needs Go, Node.js and pnpm.
 
 `go build -o pomment-go ./cli/main` only needs Go. It embeds whatever is in `dashboard/dist`, so the dashboard is missing unless it was built before. It is also missing from binaries installed with `go install`.
+
+Pushing an annotated tag such as `v2.1.0` builds all platforms and publishes a release. The message of the tag becomes the release notes.
 
 ## Dashboard
 

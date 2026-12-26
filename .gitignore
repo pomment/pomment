@@ -3,6 +3,7 @@ runtime/
 /pomment-go
 /pomment-go.exe
 /pomment.db*
+/release/
 /dashboard/node_modules/
 /dashboard/dist/*
 !/dashboard/dist/.gitkeep

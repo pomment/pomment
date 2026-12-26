@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Runs on main too, so a broken build shows up before a version is tagged.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: dashboard/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      # Not the version in go.mod, so binaries get the latest fixes to the standard library.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+          cache: false
+
+      - run: make dashboard
+      - run: go vet ./...
+      - run: go test -race ./...
+
+      - name: Package
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: bash scripts/package.sh "$VERSION"
+
+      - name: Smoke-test the Linux package
+        run: |
+          mkdir "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          tar -xzf "$GITHUB_WORKSPACE"/release/*_linux_amd64.tar.gz --strip-components=1
+          cp -R example/. .
+          ./pomment-go start &
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
+            -o index.html http://127.0.0.1:8080/dashboard/
+          grep '<div id="app">' index.html
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can write to the repository. It runs no dependency code.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd release && sha256sum --check --strict checksums.txt)
+          # The release notes are the message of the annotated tag, which checkout may not fetch.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          flags=()
+          if [[ $TAG == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-from-tag "${flags[@]}"
