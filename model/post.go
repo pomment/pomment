@@ -110,23 +110,19 @@ func AppendPostBackgroundJob(post common.Post, thread common.Thread, challengeRe
 	return err
 }
 
+// SendNotifyEmail 通知父评论的作者有新回复。是否发送取决于父评论的 ReceiveEmail，退订时关闭的也是它。
 func SendNotifyEmail(post common.Post, thread common.Thread) (err error) {
-	if !post.ReceiveEmail {
-		fmt.Println("Parent post receiveEmail does not set, do not send notify.")
+	if post.Parent == 0 {
 		return nil
 	}
-	fmt.Println("Sending email...")
-	if post.Parent != 0 {
-		parentPost, err := GetPost(thread.ID, post.Parent)
-		if err != nil {
-			fmt.Printf("Finding parent post error, do not send notify: %s\n", err)
-			return nil
-		}
-		err = message.SendEmail(parentPost.Email, post, parentPost, thread)
-	} else {
-		fmt.Println("Parent post not set, do not send notify.")
+	parentPost, err := GetPost(thread.ID, post.Parent)
+	if err != nil {
+		return fmt.Errorf("unable to find parent post %d: %w", post.Parent, err)
 	}
-	return nil
+	if !parentPost.ReceiveEmail {
+		return nil
+	}
+	return message.SendEmail(parentPost.Email, post, parentPost, thread)
 }
 
 type AppendPostUserArgs struct {

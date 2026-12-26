@@ -2,6 +2,12 @@
 
 Comments are stored in `pomment.db` (SQLite), next to `config.toml`. The file is created on first start.
 
+## Reply emails
+
+The author of a comment is emailed about replies if they opted in when posting it.
+
+Set `system.url` to the public address Pomment is served from, including any path prefix. Unsubscribe links in the emails are `<system.url>/web/unsubscribe/...`.
+
 ## Upgrading from v1
 
 The module path is now `github.com/pomment/pomment/v2`.

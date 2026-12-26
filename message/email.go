@@ -6,6 +6,8 @@ import (
 	"github.com/pomment/pomment/v2/common"
 	"github.com/pomment/pomment/v2/config"
 	"net/smtp"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/jordan-wright/email"
@@ -60,10 +62,17 @@ func SendEmail(to string, post common.Post, parentPost common.Post, thread commo
 	}
 
 	emailTemplateConfig := map[string]interface{}{
-		"Post":           post,
-		"ParentPost":     parentPost,
-		"Thread":         thread,
-		"UnsubscribeURL": "https://www.tcdw.net",
+		"Post":       post,
+		"ParentPost": parentPost,
+		"Thread":     thread,
+	}
+	// 管理员评论没有 editKey，无法通过链接退订，此时模板变量不存在
+	if parentPost.EditKey != "" {
+		emailTemplateConfig["UnsubscribeURL"], err = url.JoinPath(config.Content.System.URL, "web", "unsubscribe",
+			strconv.FormatInt(thread.ID, 10), strconv.FormatInt(parentPost.ID, 10), parentPost.EditKey)
+		if err != nil {
+			return err
+		}
 	}
 	emailContent := common.SendEmailContext{
 		Recipient: to,
