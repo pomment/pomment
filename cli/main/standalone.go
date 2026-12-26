@@ -7,6 +7,7 @@ import (
 	"github.com/pomment/pomment/v2"
 	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
+	"github.com/pomment/pomment/v2/dashboard"
 	"log"
 )
 
@@ -32,6 +33,9 @@ func StartStandaloneServer(basePath string) error {
 	// 初始化路由
 	log.Println("Initializing routes...")
 	pomment.InitStandaloneRoutes(engine, "/")
+	if !dashboard.InitRoutes(engine, "/dashboard") {
+		log.Println("This build does not include the dashboard.")
+	}
 
 	// 初始化缓存
 	log.Println("Initializing cache service...")

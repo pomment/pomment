@@ -6,12 +6,16 @@ GOCLEAN=$(GOCMD) clean
 # 定义目标名称和依赖文件
 TARGET=pomment-go
 
-.PHONY: all clean build
+.PHONY: all clean build dashboard
 
-all: $(TARGET)
+all: build
 
-$(TARGET):
-	$(GOBUILD) -o $@ ./cli/main
+build: dashboard
+	$(GOBUILD) -o $(TARGET) ./cli/main
+
+# 管理面板，构建产物会嵌入到二进制文件中
+dashboard:
+	cd dashboard && pnpm install --frozen-lockfile && pnpm build
 
 clean:
 	$(GOCLEAN)

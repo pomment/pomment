@@ -2,6 +2,20 @@
 
 Comments are stored in `pomment.db` (SQLite), next to `config.toml`. The file is created on first start.
 
+## Building
+
+`make` builds the dashboard and embeds it in `pomment-go`. It needs Go, Node.js and pnpm.
+
+`go build -o pomment-go ./cli/main` only needs Go. It embeds whatever is in `dashboard/dist`, so the dashboard is missing unless it was built before. It is also missing from binaries installed with `go install`.
+
+## Dashboard
+
+The server has an admin dashboard at `/dashboard/`. Log in with a user from `config.toml`.
+
+It also works behind a reverse proxy that adds a path prefix. If the site is served over plain HTTP, the proxy must pass on the original `Host` header, otherwise logging in fails with 403.
+
+To work on the dashboard, start the server on port 8080 with an `http://` address in `system.url`, then run `pnpm install` and `pnpm dev` in `dashboard/`.
+
 ## Reply emails
 
 The author of a comment is emailed about replies if they opted in when posting it. Admin replies to admin comments are not emailed.
