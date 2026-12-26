@@ -4,7 +4,7 @@ Comments are stored in `pomment.db` (SQLite), next to `config.toml`. The file is
 
 ## Reply emails
 
-The author of a comment is emailed about replies if they opted in when posting it.
+The author of a comment is emailed about replies if they opted in when posting it. Admin replies to admin comments are not emailed.
 
 Set `system.url` to the public address Pomment is served from, including any path prefix. Unsubscribe links in the emails are `<system.url>/web/unsubscribe/...`.
 

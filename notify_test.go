@@ -135,6 +135,14 @@ INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, co
 	if body == "" || strings.Contains(body, "unsubscribe") {
 		t.Errorf("expected an email without an unsubscribe link, got %q", body)
 	}
+
+	err = model.SendNotifyEmail(common.Post{ID: 10, Name: "Boss", Parent: admin, ByAdmin: true}, common.Thread{ID: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 0 {
+		t.Error("notified about an admin reply to an admin comment")
+	}
 }
 
 // startSMTP 启动测试用的 SMTP 服务。邮件在客户端收到成功响应之前就已写入 messages。
