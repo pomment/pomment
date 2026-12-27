@@ -41,6 +41,8 @@ The author of a comment is emailed about replies if they opted in when posting i
 
 Set `system.url` to the public address Pomment is served from, including any path prefix. Unsubscribe links in the emails are `<system.url>/web/unsubscribe/...`.
 
+To check the `[email]` settings, send yourself a sample notification from the dashboard's mail test page (发信测试). It works before `email.enabled` is turned on. Restart the server after editing `config.toml`.
+
 ## Admin API
 
 `POST admin/auth` with a `username` and `password` returns a token to send as `Authorization: Bearer <token>`.
@@ -48,6 +50,8 @@ Set `system.url` to the public address Pomment is served from, including any pat
 Web pages should use `POST admin/login` instead. It takes the same body and keeps the token in an HttpOnly cookie; `POST admin/logout` removes it. Requests that rely on the cookie must come from a page on the same origin. If `system.url` starts with `https://`, browsers only send the cookie over HTTPS.
 
 Tokens expire after 24 hours.
+
+`GET admin/email` returns the email settings without any passwords or keys. `POST admin/email/test` with an `email` sends a sample notification to it and returns `sent` and `error`; an email that could not be sent is still a 200.
 
 ## Upgrading from v1
 

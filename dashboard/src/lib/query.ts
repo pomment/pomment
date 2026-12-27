@@ -9,6 +9,7 @@ export const queryKeys = {
   post: (threadId: number, postId: number) => ['threads', threadId, 'posts', postId] as const,
   /** 全部评论。查询条件接在后面，失效时按前缀一次清掉所有页 */
   comments: ['comments'] as const,
+  email: ['email'] as const,
 };
 
 export const queryClient = new QueryClient({

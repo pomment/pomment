@@ -3,6 +3,8 @@ package common
 import (
 	"github.com/hoisie/mustache"
 	"github.com/pomment/pomment/v2/utils/recaptcha"
+	"net"
+	"strconv"
 )
 
 type PommentConfig struct {
@@ -45,6 +47,11 @@ type PommentConfigEmail struct {
 	SMTPPassword  string `toml:"smtpPassword"`
 	MailgunAPIKey string `toml:"mailgunAPIKey"`
 	MailgunDomain string `toml:"mailgunDomain"`
+}
+
+// SMTPAddr 返回 SMTP 服务器的 host:port
+func (c PommentConfigEmail) SMTPAddr() string {
+	return net.JoinHostPort(c.SMTPHost, strconv.Itoa(c.SMTPPort))
 }
 
 type PommentConfigReCAPTCHA struct {

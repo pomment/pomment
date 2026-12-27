@@ -1,6 +1,7 @@
 package pomment
 
 import (
+	"encoding/json"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -118,6 +119,80 @@ INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, co
 	}
 	if len(messages) != 0 {
 		t.Error("notified about an admin reply to an admin comment")
+	}
+}
+
+func TestEmailTest(t *testing.T) {
+	server := startServer(t)
+	port, messages := startSMTP(t)
+	config.Content.Email.Enabled = false
+	config.Content.Email.Mode = "smtp"
+	config.Content.Email.SMTPHost = "127.0.0.1"
+	config.Content.Email.SMTPPort = port
+	config.Content.Email.SMTPPassword = "smtp-secret"
+	config.Content.Email.MailgunAPIKey = "mailgun-secret"
+
+	send := func(body string) (status int, sent bool, reason string) {
+		t.Helper()
+		status, data := adminJSON(t, server, http.MethodPost, "email/test", body)
+		var res struct {
+			Data struct {
+				Sent  bool   `json:"sent"`
+				Error string `json:"error"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(data, &res); err != nil {
+			t.Fatal(err)
+		}
+		return status, res.Data.Sent, res.Data.Error
+	}
+	const valid = `{"email":"me@example.com"}`
+
+	// 没有开启邮件通知时也能测试
+	status, sent, reason := send(valid)
+	if status != http.StatusOK || !sent || reason != "" {
+		t.Fatalf("got status %d, sent %t, error %q", status, sent, reason)
+	}
+	raw := <-messages
+	if !strings.Contains(raw, "To: <me@example.com>") {
+		t.Errorf("unexpected recipient: %q", raw)
+	}
+	// 用的是真正的回复通知模板
+	if body := htmlPart(t, raw); !strings.Contains(body, "got a new reply from Pomment:") {
+		t.Errorf("unexpected email: %q", body)
+	}
+
+	for _, body := range []string{`{}`, `{"email":""}`, `{"email":"me"}`, `x`} {
+		if status, _, _ := send(body); status != http.StatusBadRequest {
+			t.Errorf("%s: got status %d, want 400", body, status)
+		}
+	}
+
+	config.Content.Email.Mode = "pigeon"
+	if status, sent, reason := send(valid); status != http.StatusOK || sent || !strings.Contains(reason, "pigeon") {
+		t.Errorf("unknown mode: got status %d, sent %t, error %q", status, sent, reason)
+	}
+	config.Content.Email.Mode = "smtp"
+
+	status, data := adminJSON(t, server, http.MethodGet, "email", "")
+	if want := `"server":"` + config.Content.Email.SMTPAddr() + `"`; status != http.StatusOK || !strings.Contains(string(data), want) {
+		t.Errorf("settings: got status %d: %s", status, data)
+	}
+	if strings.Contains(string(data), "secret") {
+		t.Errorf("settings contain a secret: %s", data)
+	}
+
+	if len(messages) != 0 {
+		t.Error("unexpected email")
+	}
+
+	res, err := http.Post(server.URL+"/api/admin/email/test", "application/json", strings.NewReader(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("without login: got status %d, want 403", res.StatusCode)
 	}
 }
 

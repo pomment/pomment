@@ -58,6 +58,21 @@ export interface PostListItem extends Post {
   parentName: string | null;
 }
 
+/** 发信设置，不包含密码和密钥 */
+export interface EmailSettings {
+  enabled: boolean;
+  mode: string;
+  sender: string;
+  /** SMTP 的 host:port，或 Mailgun 的域名 */
+  server: string;
+}
+
+export interface EmailTestResult {
+  sent: boolean;
+  /** 没有发出去的原因，来自邮件服务器或网络 */
+  error: string;
+}
+
 export interface AdminIdentity {
   name: string;
   email: string;
