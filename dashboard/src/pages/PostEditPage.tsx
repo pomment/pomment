@@ -87,6 +87,7 @@ function PostEditor({ threadId, post }: { threadId: number; post: Post }) {
         queryClient.invalidateQueries({ queryKey: queryKeys.posts(threadId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.thread(threadId), exact: true }),
         queryClient.invalidateQueries({ queryKey: queryKeys.threads, exact: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.comments }),
       ]);
       toast({ tone: 'success', title: '评论已保存' });
       await navigate({ to: '/threads/$id', params: { id } });

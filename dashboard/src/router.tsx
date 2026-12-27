@@ -1,7 +1,6 @@
 import { createHashHistory, createRouter } from '@tanstack/react-router';
+import { reducedMotion } from './lib/utils';
 import { routeTree } from './routeTree.gen';
-
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const router = createRouter({
   routeTree,

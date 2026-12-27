@@ -21,6 +21,7 @@
   "devDependencies": {
     "@pandacss/dev": "~2.1.2",
     "@pandacss/preset-base": "~2.1.2",
+    "@playwright/test": "^1.64.0",
     "@tanstack/router-plugin": "^1.168.19",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

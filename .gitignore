@@ -9,6 +9,9 @@ runtime/
 /dashboard/dist/*
 !/dashboard/dist/.gitkeep
 
+# 界面截图与录屏的产物
+/dashboard/docs-screenshots/
+
 # 由 `make skills` 从 skills-lock.json 恢复的 Skills
 /.agents/skills/
 /.claude/skills/

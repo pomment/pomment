@@ -28,6 +28,7 @@ export function useSetPostHidden(threadId: number) {
           thread ? { ...thread, amount: Math.max(0, thread.amount + (updated.hidden ? -1 : 1)) } : thread,
         );
       void queryClient.invalidateQueries({ queryKey: queryKeys.threads, exact: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.comments });
       toast({ tone: 'success', title: updated.hidden ? '评论已隐藏' : '评论已公开' });
     },
     onError: (error, { hidden }) =>
@@ -48,6 +49,7 @@ export function useCreatePost(threadId: number, parent: number) {
         thread ? { ...thread, amount: thread.amount + 1, latestPostAt: created.createdAt } : thread,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.threads, exact: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.comments });
       toast({ tone: 'success', title: parent ? '回复已发布' : '评论已发布' });
     },
     onError: (error) => toast({ tone: 'error', title: '发布失败', description: errorText(error) }),

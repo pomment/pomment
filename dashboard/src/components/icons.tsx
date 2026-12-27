@@ -1,6 +1,7 @@
 import arrowsRotate from '@iconify-icons/fa7-solid/arrows-rotate';
 import bars from '@iconify-icons/fa7-solid/bars';
 import calculator from '@iconify-icons/fa7-solid/calculator';
+import comment from '@iconify-icons/fa7-solid/comment';
 import commentSlash from '@iconify-icons/fa7-solid/comment-slash';
 import comments from '@iconify-icons/fa7-solid/comments';
 import copy from '@iconify-icons/fa7-solid/copy';
@@ -21,6 +22,7 @@ function icon(data: IconData) {
   return (props: BuiltinIconProps) => <Icon icon={data} {...props} />;
 }
 
+export const CommentIcon = icon(comment);
 export const CommentsIcon = icon(comments);
 export const CopyIcon = icon(copy);
 export const DisconnectedIcon = icon(plugCircleXmark);
