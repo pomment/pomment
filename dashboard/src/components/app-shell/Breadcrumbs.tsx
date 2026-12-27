@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { Breadcrumb } from '@tuuject/koi-react/breadcrumb';
 import { usePageTitle } from '../../hooks/use-page-title';
 
@@ -6,10 +6,13 @@ export function Breadcrumbs() {
   const router = useRouter();
   const navigate = useNavigate();
   const { id } = useParams({ strict: false });
+  const pathname = useLocation({ select: (location) => location.pathname });
   const title = usePageTitle();
 
-  const trail = [{ label: '讨论', path: '/threads', go: () => navigate({ to: '/threads' }) }];
-  if (id !== undefined)
+  // 「讨论」这一级只属于讨论的页面。评论页自己是一级，不挂在它下面。
+  const underThreads = pathname.startsWith('/threads');
+  const trail = underThreads ? [{ label: '讨论', path: '/threads', go: () => navigate({ to: '/threads' }) }] : [];
+  if (underThreads && id !== undefined)
     trail.push({
       label: '讨论详情',
       path: `/threads/${id}`,

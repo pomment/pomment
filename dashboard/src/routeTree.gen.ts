@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CommentsRouteImport } from './routes/comments'
 import { Route as ThreadsIndexRouteImport } from './routes/threads.index'
 import { Route as ThreadsIdRouteImport } from './routes/threads.$id'
 import { Route as ThreadsIdEditRouteImport } from './routes/threads.$id_.edit'
@@ -18,6 +19,11 @@ import { Route as ThreadsIdPostsPostIdEditRouteImport } from './routes/threads.$
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CommentsRoute = CommentsRouteImport.update({
+  id: '/comments',
+  path: '/comments',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThreadsIndexRoute = ThreadsIndexRouteImport.update({
@@ -44,6 +50,7 @@ const ThreadsIdPostsPostIdEditRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/comments': typeof CommentsRoute
   '/threads/$id': typeof ThreadsIdRoute
   '/threads/': typeof ThreadsIndexRoute
   '/threads/$id/edit': typeof ThreadsIdEditRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/comments': typeof CommentsRoute
   '/threads/$id': typeof ThreadsIdRoute
   '/threads': typeof ThreadsIndexRoute
   '/threads/$id/edit': typeof ThreadsIdEditRoute
@@ -59,6 +67,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/comments': typeof CommentsRoute
   '/threads/$id': typeof ThreadsIdRoute
   '/threads/': typeof ThreadsIndexRoute
   '/threads/$id_/edit': typeof ThreadsIdEditRoute
@@ -68,6 +77,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/comments'
     | '/threads/$id'
     | '/threads/'
     | '/threads/$id/edit'
@@ -75,6 +85,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/comments'
     | '/threads/$id'
     | '/threads'
     | '/threads/$id/edit'
@@ -82,6 +93,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/comments'
     | '/threads/$id'
     | '/threads/'
     | '/threads/$id_/edit'
@@ -90,6 +102,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CommentsRoute: typeof CommentsRoute
   ThreadsIdRoute: typeof ThreadsIdRoute
   ThreadsIndexRoute: typeof ThreadsIndexRoute
   ThreadsIdEditRoute: typeof ThreadsIdEditRoute
@@ -103,6 +116,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comments': {
+      id: '/comments'
+      path: '/comments'
+      fullPath: '/comments'
+      preLoaderRoute: typeof CommentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/threads/': {
@@ -138,6 +158,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CommentsRoute: CommentsRoute,
   ThreadsIdRoute: ThreadsIdRoute,
   ThreadsIndexRoute: ThreadsIndexRoute,
   ThreadsIdEditRoute: ThreadsIdEditRoute,

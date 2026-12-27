@@ -1,5 +1,8 @@
 import { ApiError } from '../api';
 
+/** 用户偏好减少动画时，滚动和过渡都不做平滑处理 */
+export const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function formatDate(value: number): string {
   return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(value) : '-';
 }

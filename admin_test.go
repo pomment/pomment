@@ -1,6 +1,8 @@
 package pomment
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -37,8 +39,8 @@ func startServer(t *testing.T) *httptest.Server {
 	return server
 }
 
-// adminRequest 以管理员身份发送请求，返回状态码
-func adminRequest(t *testing.T, server *httptest.Server, method string, path string, body string) int {
+// adminJSON 以管理员身份发送请求，返回状态码和响应体
+func adminJSON(t *testing.T, server *httptest.Server, method string, path string, body string) (int, []byte) {
 	t.Helper()
 	token, err := auth.GenerateToken("admin")
 	if err != nil {
@@ -53,8 +55,19 @@ func adminRequest(t *testing.T, server *httptest.Server, method string, path str
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	return res.StatusCode
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, data
+}
+
+// adminRequest 以管理员身份发送请求，返回状态码
+func adminRequest(t *testing.T, server *httptest.Server, method string, path string, body string) int {
+	t.Helper()
+	status, _ := adminJSON(t, server, method, path, body)
+	return status
 }
 
 func TestAdminLogin(t *testing.T) {
@@ -192,5 +205,139 @@ INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, co
 	}
 	if status := adminRequest(t, server, http.MethodPut, "posts/7", `{"name":"x"}`); status != http.StatusBadRequest {
 		t.Errorf("missing id: got status %d", status)
+	}
+}
+
+func TestPostsList(t *testing.T) {
+	server := startServer(t)
+	_, err := dao.DB.Exec(`
+INSERT INTO threads (id, slug, url, title) VALUES (7, 's', 'https://example.com/s/', 'Title'), (8, 's2', '', '');
+INSERT INTO posts (id, thread_id, name, email, email_hashed, website, parent, content, hidden, by_admin,
+  receive_email, edit_key, created_at, updated_at, orig_content, avatar, rating) VALUES
+  (1, 7, 'Ann', 'ann@example.com', 'annhash', '', 0, 'first', 0, 0, 1, 'annkey', 1000, 1000, 'first', '', 0),
+  (2, 7, 'Bob', 'bob@example.com', 'bobhash', '', 1, 'reply', 0, 0, 1, 'bobkey', 1000, 1000, 'reply', '', 0),
+  (3, 7, 'Cid', 'cid@example.com', 'cidhash', '', 99, 'orphan', 1, 0, 1, 'cidkey', 2000, 2000, 'orphan', '', 0),
+  (4, 8, 'Dan', 'dan@example.com', 'danhash', '', 1, 'other thread', 0, 0, 1, 'dankey', 1500, 1500, 'other thread', '', 0);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1 和 2 在同一秒，靠 id 兜底；3 是隐藏评论，被回复的评论 99 不存在；
+	// 4 回复的 1 在别的讨论里，不算回复
+	for _, c := range []struct {
+		name  string
+		query string
+		want  []int64
+		total int64
+	}{
+		{"latest first", "", []int64{3, 4, 2, 1}, 4},
+		{"earliest first", "?order=asc", []int64{1, 2, 4, 3}, 4},
+		{"first page", "?limit=2", []int64{3, 4}, 4},
+		{"second page", "?limit=2&offset=2", []int64{2, 1}, 4},
+		{"page beyond the end", "?limit=2&offset=4", []int64{}, 4},
+		{"from is inclusive", "?from=1500", []int64{3, 4}, 2},
+		{"to is exclusive", "?to=1500", []int64{2, 1}, 2},
+		{"hidden posts are included", "?from=2000", []int64{3}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			status, body := adminJSON(t, server, http.MethodGet, "posts/list"+c.query, "")
+			if status != http.StatusOK {
+				t.Fatalf("got status %d: %s", status, body)
+			}
+			var res struct {
+				Data struct {
+					Total int64                `json:"total"`
+					Posts []model.PostListItem `json:"posts"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(body, &res); err != nil {
+				t.Fatal(err)
+			}
+			if res.Data.Total != c.total {
+				t.Errorf("got total %d, want %d", res.Data.Total, c.total)
+			}
+			got := make([]int64, 0, len(res.Data.Posts))
+			for _, post := range res.Data.Posts {
+				got = append(got, post.ID)
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("got posts %v, want %v", got, c.want)
+			}
+			for i := range got {
+				if got[i] != c.want[i] {
+					t.Fatalf("got posts %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+
+	t.Run("fields", func(t *testing.T) {
+		_, body := adminJSON(t, server, http.MethodGet, "posts/list?limit=100", "")
+		var res struct {
+			Data struct {
+				Posts []model.PostListItem `json:"posts"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &res); err != nil {
+			t.Fatal(err)
+		}
+		byID := map[int64]model.PostListItem{}
+		for _, post := range res.Data.Posts {
+			byID[post.ID] = post
+		}
+		if len(byID) != 4 {
+			t.Fatalf("got %d posts, want 4", len(byID))
+		}
+		// 评论本身的字段都要在
+		if post := byID[1]; post.Name != "Ann" || post.Email != "ann@example.com" || post.Content != "first" ||
+			post.EditKey != "annkey" || post.CreatedAt != 1000 || post.UpdatedAt != 1000 {
+			t.Errorf("unexpected post: %+v", post)
+		}
+		if post := byID[4]; post.ThreadID != 8 || post.ThreadTitle != "" {
+			t.Errorf("unexpected thread of post 4: %+v", post)
+		}
+		if post := byID[1]; post.ThreadID != 7 || post.ThreadTitle != "Title" {
+			t.Errorf("unexpected thread of post 1: %+v", post)
+		}
+		if post := byID[2]; post.ParentName == nil || *post.ParentName != "Ann" {
+			t.Errorf("unexpected parent of post 2: %v", post.ParentName)
+		}
+		// 被回复的评论在别的讨论里，链接指向本讨论里不存在的锚点，所以不算回复
+		if post := byID[4]; post.ParentName != nil {
+			t.Errorf("cross-thread parent: got parent name %q, want none", *post.ParentName)
+		}
+		for _, id := range []int64{1, 3} {
+			if post := byID[id]; post.ParentName != nil {
+				t.Errorf("post %d: got parent name %q, want none", id, *post.ParentName)
+			}
+		}
+		if !byID[3].Hidden {
+			t.Error("hidden post is not marked as hidden")
+		}
+	})
+
+	t.Run("no result is an empty array", func(t *testing.T) {
+		status, body := adminJSON(t, server, http.MethodGet, "posts/list?from=99999", "")
+		if status != http.StatusOK {
+			t.Fatalf("got status %d", status)
+		}
+		if !strings.Contains(string(body), `"posts":[]`) {
+			t.Errorf("got %s, want an empty posts array", body)
+		}
+	})
+
+	for _, query := range []string{"?limit=0", "?limit=101", "?limit=x", "?offset=-1", "?offset=x", "?order=up", "?from=x", "?to=1.5"} {
+		if status, _ := adminJSON(t, server, http.MethodGet, "posts/list"+query, ""); status != http.StatusBadRequest {
+			t.Errorf("%s: got status %d, want 400", query, status)
+		}
+	}
+
+	res, err := http.Get(server.URL + "/api/admin/posts/list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("without login: got status %d, want 403", res.StatusCode)
 	}
 }

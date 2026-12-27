@@ -49,6 +49,81 @@ func GetPost(threadID int64, postID int64) (post common.Post, err error) {
 	return scanPost(dao.DB.QueryRow("SELECT "+postColumns+" FROM posts WHERE thread_id = ? AND id = ?", threadID, postID))
 }
 
+// PostListItem 是跨讨论的评论。ParentName 是被回复评论的名字，不是回复时是 nil。
+// 被回复的评论已经不在时也是 nil。
+type PostListItem struct {
+	common.Post
+	ThreadID    int64   `json:"threadId"`
+	ThreadTitle string  `json:"threadTitle"`
+	ParentName  *string `json:"parentName"`
+}
+
+// ListPostsArgs 全部评论列表的查询条件。From 含、To 不含，都是毫秒时间戳。
+type ListPostsArgs struct {
+	Limit  int64
+	Offset int64
+	Order  string
+	From   *int64
+	To     *int64
+}
+
+// PostList 是全部评论列表里的一页。Total 不受分页影响。
+type PostList struct {
+	Total int64          `json:"total"`
+	Posts []PostListItem `json:"posts"`
+}
+
+func scanPostListItem(row scanner) (item PostListItem, err error) {
+	var parentName sql.NullString
+	err = row.Scan(&item.ID, &item.Name, &item.Email, &item.EmailHashed, &item.Website, &item.Parent, &item.Content,
+		&item.Hidden, &item.ByAdmin, &item.ReceiveEmail, &item.EditKey, &item.CreatedAt, &item.UpdatedAt,
+		&item.OrigContent, &item.Avatar, &item.Rating, &item.ThreadID, &item.ThreadTitle, &parentName)
+	if err != nil {
+		return item, err
+	}
+	if parentName.Valid {
+		item.ParentName = &parentName.String
+	}
+	return item, nil
+}
+
+// ListPosts 按时间列出所有讨论的评论，包含隐藏评论。
+func ListPosts(args ListPostsArgs) (list PostList, err error) {
+	conditions := []string{}
+	queryArgs := []any{}
+	if args.From != nil {
+		conditions = append(conditions, "created_at >= ?")
+		queryArgs = append(queryArgs, *args.From)
+	}
+	if args.To != nil {
+		conditions = append(conditions, "created_at < ?")
+		queryArgs = append(queryArgs, *args.To)
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	if err = dao.DB.QueryRow("SELECT COUNT(*) FROM posts"+where, queryArgs...).Scan(&list.Total); err != nil {
+		return PostList{}, err
+	}
+
+	// 同一秒的评论很多，用 id 同方向兜底，翻页才不重不漏
+	direction := "DESC"
+	if args.Order == "asc" {
+		direction = "ASC"
+	}
+	list.Posts, err = queryAll(scanPostListItem, `
+SELECT `+postColumns+`,
+  thread_id,
+  (SELECT title FROM threads WHERE threads.id = posts.thread_id),
+  (SELECT name FROM posts AS parent WHERE parent.id = posts.parent AND parent.thread_id = posts.thread_id)
+FROM posts`+where+`
+ORDER BY created_at `+direction+`, id `+direction+`
+LIMIT ? OFFSET ?`, append(queryArgs, args.Limit, args.Offset)...)
+	return list, err
+}
+
 // insertPost 写入评论。post.ID 为 0 时由数据库分配。
 func insertPost(q querier, threadID int64, post common.Post) (id int64, err error) {
 	res, err := q.Exec("INSERT INTO posts (thread_id, "+postColumns+") VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -54,7 +54,11 @@ function ThreadEditor({ thread }: { thread: Thread }) {
     mutationFn: api.updateThread,
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.thread(thread.id), updated);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.threads });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.threads }),
+        // 讨论标题变了，全部评论里的所在讨论也要更新
+        queryClient.invalidateQueries({ queryKey: queryKeys.comments }),
+      ]);
       toast({ tone: 'success', title: '讨论已保存' });
       await navigate({ to: '/threads/$id', params: { id } });
     },

@@ -1,4 +1,4 @@
-import type { AdminIdentity, Credentials, Post, Thread } from './types';
+import type { AdminIdentity, Credentials, Post, PostList, PostListParams, Thread } from './types';
 
 // 相对于页面地址，反向代理添加路径前缀后仍然有效
 const API_BASE = '../admin/';
@@ -67,6 +67,12 @@ export const api = {
       }),
     }),
   listPosts: (threadId: number) => request<Post[]>(`thread/${threadId}`),
+  listAllPosts: ({ limit, offset, order, from, to }: PostListParams) => {
+    const search = new URLSearchParams({ limit: String(limit), offset: String(offset), order });
+    if (from !== undefined) search.set('from', String(from));
+    if (to !== undefined) search.set('to', String(to));
+    return request<PostList>(`posts/list?${search}`);
+  },
   getPost: (threadId: number, postId: number) => request<Post>(`posts/${threadId}/${postId}`),
   updatePost: (threadId: number, post: Post) =>
     request<Post>(`posts/${threadId}`, {

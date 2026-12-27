@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/pomment/pomment/v2/auth"
@@ -119,6 +120,49 @@ func PostID(c *gin.Context) {
 		return
 	}
 	utils.AjaxSuccess(c, item)
+}
+
+// PostsList 全部评论（跨讨论，按时间排序，包含隐藏评论）
+func PostsList(c *gin.Context) {
+	args, err := postsListArgs(c)
+	if err != nil {
+		utils.AjaxError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	list, err := model.ListPosts(args)
+	if err != nil {
+		modelError(c, err)
+		return
+	}
+
+	utils.AjaxSuccess(c, list)
+}
+
+// postsListArgs 读取全部评论列表的查询参数。limit、offset 和 order 有默认值，
+// 格式不对或超出范围都算非法参数。
+func postsListArgs(c *gin.Context) (args model.ListPostsArgs, err error) {
+	limit, err := queryInt(c, "limit", 20)
+	if err != nil || limit < 1 || limit > 100 {
+		return args, errors.New("limit must be an integer between 1 and 100")
+	}
+	offset, err := queryInt(c, "offset", 0)
+	if err != nil || offset < 0 {
+		return args, errors.New("offset must be a non-negative integer")
+	}
+	order := c.DefaultQuery("order", "desc")
+	if order != "desc" && order != "asc" {
+		return args, errors.New("order must be either desc or asc")
+	}
+	from, err := queryOptionalInt(c, "from")
+	if err != nil {
+		return args, err
+	}
+	to, err := queryOptionalInt(c, "to")
+	if err != nil {
+		return args, err
+	}
+	return model.ListPostsArgs{Limit: limit, Offset: offset, Order: order, From: from, To: to}, nil
 }
 
 // ThreadMetaIDEdit 评论串元数据单个编辑
