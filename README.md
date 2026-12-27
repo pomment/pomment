@@ -23,6 +23,10 @@ pomment-go start --path /srv/pomment
 
 Pushing an annotated tag such as `v2.1.0` builds all platforms and publishes a release. The message of the tag becomes the release notes.
 
+## Agent Skills
+
+Project-level Agent Skills are pinned in `skills-lock.json` and installed into `.agents/skills/`; Claude Code gets symlinks in `.claude/skills/`, and Codex reads `.agents/skills/` directly. Run `make skills` (or `make init`) to restore them from the lockfile. It requires Node.js 22.20 or newer because the CLI runs through `npx`, and it does not need a `package.json`. The target uses `--frozen-lockfile`, so it never updates skill versions; run `npx skills update` deliberately when you want a newer version.
+
 ## Dashboard
 
 The server has an admin dashboard at `/dashboard/`. Log in with a user from `config.toml`.

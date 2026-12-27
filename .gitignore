@@ -8,4 +8,9 @@ runtime/
 /dashboard/styled-system/
 /dashboard/dist/*
 !/dashboard/dist/.gitkeep
+
+# 由 `make skills` 从 skills-lock.json 恢复的 Skills
+/.agents/skills/
+/.claude/skills/
+
 .DS_Store
