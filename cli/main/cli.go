@@ -8,6 +8,27 @@ import (
 	"os"
 )
 
+// pathFlag 指定 config.toml、pomment.db 和 template/ 所在的目录。
+// 全局和每个子命令各有一份，两种写法都能用。
+func pathFlag() *cli.StringFlag {
+	return &cli.StringFlag{
+		Name:  "path",
+		Usage: "Directory holding config.toml, pomment.db and template/",
+		Value: ".",
+	}
+}
+
+// resolvePath 返回数据路径。子命令的同名 flag 会遮蔽全局的，所以按 lineage
+// 取第一个真正被设置过的值，没设置过就是当前目录。
+func resolvePath(c *cli.Context) string {
+	for _, ctx := range c.Lineage() {
+		if ctx.IsSet("path") {
+			return ctx.String("path")
+		}
+	}
+	return "."
+}
+
 var commands []*cli.Command
 
 func init() {
@@ -16,24 +37,27 @@ func init() {
 			Name:     "start",
 			Usage:    "Run the Pomment RESTful API service",
 			Category: "server",
+			Flags:    []cli.Flag{pathFlag()},
 			Action: func(c *cli.Context) error {
-				err := StartStandaloneServer(c.String(""))
-				return err
+				return StartStandaloneServer(resolvePath(c))
 			},
 		},
 		{
 			Name:      "import-json",
-			Usage:     "Import v1 JSON data into an empty pomment.db in the current directory",
+			Usage:     "Import v1 JSON data into an empty pomment.db in the data path",
 			ArgsUsage: "[directory containing index.json and threads/, defaults to the current one]",
 			Category:  "data",
+			Flags:     []cli.Flag{pathFlag()},
 			Action: func(c *cli.Context) error {
-				return ImportJSON(c.Args().First())
+				return ImportJSON(resolvePath(c), c.Args().First())
 			},
 		},
 	}
 }
 
-func ImportJSON(dir string) error {
+func ImportJSON(basePath, dir string) error {
+	dao.InitDataBasePath(basePath)
+
 	err := dao.OpenDatabase()
 	if err != nil {
 		return err
@@ -59,6 +83,7 @@ func main() {
 	app := &cli.App{
 		Name:     "Pomment",
 		Usage:    "Pomment backend service",
+		Flags:    []cli.Flag{pathFlag()},
 		Commands: commands,
 	}
 

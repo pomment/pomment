@@ -8,6 +8,13 @@ Download the archive for your platform from [Releases](https://github.com/pommen
 
 For a new site, copy the contents of `example/` next to the binary, edit `config.toml`, and replace at least `salt` and the admin users. Then run `pomment-go start` in that directory. To upgrade, only replace the binary.
 
+`config.toml`, `pomment.db` and `template/` are read from the current directory by default. Pass `--path` to keep them somewhere else, either before or after the command:
+
+```sh
+pomment-go --path /srv/pomment start
+pomment-go start --path /srv/pomment
+```
+
 ## Building
 
 `make` builds the dashboard and embeds it in `pomment-go`. It needs Go, Node.js and pnpm.
@@ -48,7 +55,7 @@ To move the JSON data into SQLite, stop the server and run this in the directory
 pomment-go import-json
 ```
 
-Pass a directory if `index.json` and `threads/` are somewhere else. The database must not contain any threads yet. The slug of each thread is the last segment of its URL path; if two URLs end up with the same slug, nothing is imported.
+The database is written to the data path, so `--path` works here too. Pass a directory if `index.json` and `threads/` are somewhere else. The database must not contain any threads yet. The slug of each thread is the last segment of its URL path; if two URLs end up with the same slug, nothing is imported.
 
 API changes:
 
