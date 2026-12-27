@@ -4,10 +4,10 @@ export function formatDate(value: number): string {
   return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(value) : '-';
 }
 
-export function errorText(error: unknown, fallback = '请求失败'): string {
-  if (error instanceof ApiError)
-    return error.status === 404 ? '目标不存在或已被删除' : `${fallback}（HTTP ${error.status}）`;
-  return error instanceof Error ? error.message : fallback;
+export function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return '连不上服务器，请检查网络后再试。';
+  if (error.status === 404) return '内容不存在，可能已经被删除。';
+  return `服务器出错了（${error.status}），请稍后再试。`;
 }
 
 export function validHttpUrl(value: string): boolean {

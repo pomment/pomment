@@ -1,59 +1,39 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Button, Card, Loading, MessagePlugin } from 'tdesign-react';
+import { useQuery } from '@tanstack/react-query';
+import { Button } from '@tuuject/koi-react/button';
+import { Spinner } from '@tuuject/koi-react/spinner';
+import { css } from '@tuuject/koi-react/styled-system/css';
 import { api, isUnauthorized } from '../api';
-import { clearAdminData, queryClient, queryKeys } from '../lib/query';
+import { queryKeys } from '../lib/query';
+import { errorText } from '../lib/utils';
 import { LoginPage } from '../pages/LoginPage';
-import { AdminShell } from './AdminShell';
+import { AppShell } from './app-shell/AppShell';
+import { DisconnectedIcon } from './icons';
+import { StatusPage } from './StatusPage';
 
 export function AuthGate() {
   const session = useQuery({ queryKey: queryKeys.session, queryFn: api.health });
-  const login = useMutation({
-    mutationFn: api.login,
-    onSuccess: () => queryClient.setQueryData(queryKeys.session, null),
-  });
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
-      clearAdminData();
-      void queryClient.resetQueries({ queryKey: queryKeys.session });
-    },
-    onError: () => void MessagePlugin.error('注销失败，请稍后重试'),
-  });
 
   if (session.isPending)
     return (
-      <main className="auth-state">
-        <Loading loading>
-          <span>正在验证管理会话...</span>
-        </Loading>
+      <main className={css({ display: 'grid', placeItems: 'center', minHeight: '100%', color: 'text-muted' })}>
+        <title>Pomment</title>
+        <Spinner size="lg" />
       </main>
     );
 
   if (session.isError && !isUnauthorized(session.error))
     return (
-      <main className="auth-state">
-        <Card bordered={false}>
-          <h2>管理服务暂时不可用</h2>
-          <p className="muted">无法连接到 Pomment 服务，请稍后重试。</p>
-          <Button theme="primary" onClick={() => void session.refetch()}>
+      <StatusPage
+        icon={<DisconnectedIcon size={64} />}
+        title="评论服务暂时用不了"
+        message={errorText(session.error)}
+        action={
+          <Button loading={session.isFetching} onClick={() => void session.refetch()}>
             重试
           </Button>
-        </Card>
-      </main>
-    );
-
-  if (session.isError)
-    return (
-      <LoginPage
-        loading={login.isPending}
-        onLogin={(credentials) =>
-          login.mutate(credentials, {
-            onError: (error) =>
-              void MessagePlugin.error(isUnauthorized(error) ? '用户名或密码错误' : '登录服务暂时不可用'),
-          })
         }
       />
     );
 
-  return <AdminShell loggingOut={logout.isPending} onLogout={() => logout.mutate()} />;
+  return session.isError ? <LoginPage /> : <AppShell />;
 }

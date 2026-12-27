@@ -1,0 +1,8 @@
+/* Panda 通过 postcss.config.cjs 把生成的样式注入这些层 */
+@layer reset, base, tokens, recipes, utilities;
+
+html,
+body,
+#app {
+  height: 100%;
+}

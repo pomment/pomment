@@ -1,0 +1,3 @@
+allowBuilds:
+  # 安装脚本只在没有预编译版本的平台上才需要
+  '@parcel/watcher': false

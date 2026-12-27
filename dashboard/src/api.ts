@@ -49,7 +49,12 @@ export const api = {
   logout: () => request<null>('logout', { method: 'POST' }),
   listThreads: () => request<Thread[]>('thread/list'),
   refreshThreads: () => request<null>('thread/refresh', { method: 'POST' }),
-  getThread: (id: number) => request<Thread>(`thread/meta/${id}`),
+  getThread: async (id: number) => {
+    const thread = await request<Thread>(`thread/meta/${id}`);
+    // 讨论不存在时，服务器返回 200 和一条空数据。存在的讨论一定有 slug。
+    if (!thread.slug) throw new ApiError(404);
+    return thread;
+  },
   updateThread: (thread: Thread) =>
     request<Thread>('thread/meta', {
       method: 'PUT',

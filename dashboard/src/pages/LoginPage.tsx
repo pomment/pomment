@@ -1,71 +1,83 @@
-import { useState } from 'react';
-import { Button, Card, Form, Input, MessagePlugin, Tag } from 'tdesign-react';
+import { useMutation } from '@tanstack/react-query';
+import { Alert } from '@tuuject/koi-react/alert';
+import { Button } from '@tuuject/koi-react/button';
+import { Card } from '@tuuject/koi-react/card';
+import { Field } from '@tuuject/koi-react/field';
+import { Input } from '@tuuject/koi-react/input';
+import { css } from '@tuuject/koi-react/styled-system/css';
+import { useForm } from 'react-hook-form';
+import { api, isUnauthorized } from '../api';
+import { ThemeToggle } from '../components/app-shell/ThemeToggle';
+import { queryClient, queryKeys } from '../lib/query';
+import { errorText } from '../lib/utils';
 import type { Credentials } from '../types';
 
-export function LoginPage({ onLogin, loading }: { onLogin: (credentials: Credentials) => void; loading: boolean }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-
-  function submit() {
-    if (loading) return;
-    if (!username || !password) return void MessagePlugin.warning('请输入用户名和密码');
-    onLogin({ username, password });
-  }
+export function LoginPage() {
+  const login = useMutation({
+    mutationFn: api.login,
+    onSuccess: () => queryClient.setQueryData(queryKeys.session, null),
+  });
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<Credentials>({ defaultValues: { username: '', password: '' } });
 
   return (
-    <main className="login-page">
-      <section className="login-intro">
-        <div className="brand-mark">P</div>
-        <div>
-          <span className="eyebrow">POMMENT CONTROL ROOM</span>
-          <h1>
-            让每一条讨论
-            <br />
-            都保持清晰。
-          </h1>
-          <p>审阅评论、管理可见性，并以管理员身份继续对话。</p>
+    <main className={css({ display: 'grid', placeItems: 'center', minHeight: '100%', padding: '4' })}>
+      <title>登录 - Pomment</title>
+      <div className={css({ position: 'fixed', top: '4', insetInlineEnd: '4' })}>
+        <ThemeToggle />
+      </div>
+      <Card className={css({ width: 'min(400px, 100%)' })}>
+        <div className={css({ display: 'flex', alignItems: 'center', gap: '3', marginBlockEnd: '6' })}>
+          <span
+            aria-hidden="true"
+            className={css({
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: '0',
+              width: 'control-lg',
+              height: 'control-lg',
+              borderRadius: 'xl',
+              bg: 'secondary-solid',
+              color: 'on-secondary-solid',
+              textStyle: 'heading-3',
+            })}
+          >
+            P
+          </span>
+          <div>
+            <h1 className={css({ margin: '0', textStyle: 'heading-2', color: 'text' })}>Pomment</h1>
+            <p className={css({ margin: '0', textStyle: 'small', color: 'text-muted' })}>评论管理</p>
+          </div>
         </div>
-        <div className="login-status is-ready">
-          <span /> Secure session authentication
-        </div>
-      </section>
-      <section className="login-panel">
-        <Card className="login-card" bordered={false}>
-          <Tag theme="primary" variant="light">
-            ADMIN ACCESS
-          </Tag>
-          <h2>欢迎回来</h2>
-          <p className="muted">请输入管理员用户名和密码。</p>
-          <Form layout="vertical" labelAlign="top" onSubmit={submit}>
-            <Form.FormItem label="用户名">
-              <Input
-                name="username"
-                autocomplete="username"
-                value={username}
-                onChange={setUsername}
-                placeholder="请输入用户名"
-                size="large"
-              />
-            </Form.FormItem>
-            <Form.FormItem label="密码">
-              <Input
-                type="password"
-                name="password"
-                autocomplete="current-password"
-                value={password}
-                onChange={setPassword}
-                placeholder="请输入密码"
-                size="large"
-              />
-            </Form.FormItem>
-            <Form.FormItem>
-              <Button type="submit" theme="primary" size="large" block loading={loading}>
-                进入管理台
-              </Button>
-            </Form.FormItem>
-          </Form>
-        </Card>
-      </section>
+        {login.isError && (
+          <Alert tone="error" className={css({ marginBlockEnd: '4' })}>
+            {isUnauthorized(login.error) ? '用户名或密码不对，请检查一下。' : errorText(login.error)}
+          </Alert>
+        )}
+        <form
+          noValidate
+          className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+          onSubmit={handleSubmit((credentials) => login.mutate(credentials))}
+        >
+          <Field label="用户名" error={errors.username?.message}>
+            <Input {...register('username', { required: '请填写用户名' })} autoComplete="username" />
+          </Field>
+          <Field label="密码" error={errors.password?.message}>
+            <Input
+              type="password"
+              {...register('password', { required: '请填写密码' })}
+              autoComplete="current-password"
+            />
+          </Field>
+          <Button type="submit" size="lg" fullWidth loading={login.isPending}>
+            登录
+          </Button>
+        </form>
+      </Card>
     </main>
   );
 }

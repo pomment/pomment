@@ -5,6 +5,7 @@ runtime/
 /pomment.db*
 /release/
 /dashboard/node_modules/
+/dashboard/styled-system/
 /dashboard/dist/*
 !/dashboard/dist/.gitkeep
 .DS_Store
