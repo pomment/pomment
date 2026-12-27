@@ -1,4 +1,13 @@
-import type { AdminIdentity, Credentials, Post, PostList, PostListParams, Thread } from './types';
+import type {
+  AdminIdentity,
+  Credentials,
+  EmailSettings,
+  EmailTestResult,
+  Post,
+  PostList,
+  PostListParams,
+  Thread,
+} from './types';
 
 // 相对于页面地址，反向代理添加路径前缀后仍然有效
 const API_BASE = '../admin/';
@@ -93,4 +102,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ ...identity, parent, content }),
     }),
+  getEmailSettings: () => request<EmailSettings>('email'),
+  sendTestEmail: (email: string) =>
+    request<EmailTestResult>('email/test', { method: 'POST', body: JSON.stringify({ email }) }),
 };

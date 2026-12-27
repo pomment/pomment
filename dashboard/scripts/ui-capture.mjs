@@ -324,7 +324,7 @@ function writeFixture(dbPath) {
   };
 }
 
-/** 把 example/config.toml 改成：本机地址、空闲端口、能登录的密码 */
+/** 把 example/config.toml 改成：本机地址、空闲端口、能登录的密码、连不上的本机邮件服务器 */
 function renderConfig(text, port) {
   let section = '';
   let inAdminUser = false;
@@ -342,6 +342,12 @@ function renderConfig(text, port) {
         if (/^\s*host\s*=/.test(line)) return 'host = "127.0.0.1"';
         if (/^\s*port\s*=/.test(line)) return `port = ${port}`;
         if (/^\s*url\s*=/.test(line)) return `url = "http://127.0.0.1:${port}"`;
+      }
+      // 示例里是 Mailgun，发信测试会真的请求外网。端口 1 没有人监听，发信会立刻失败
+      if (section === 'email') {
+        if (/^\s*mode\s*=/.test(line)) return 'mode = "smtp"';
+        if (/^\s*smtpHost\s*=/.test(line)) return 'smtpHost = "127.0.0.1"';
+        if (/^\s*smtpPort\s*=/.test(line)) return 'smtpPort = 1';
       }
       return line;
     })
@@ -608,7 +614,7 @@ async function record(ctx, output) {
     for (const flow of selected(RECORD_FLOWS, 'record')) {
       const viewport = VIEWPORTS.find((item) => item.id === (flow.viewport ?? 'desktop'));
       const videoDir = await mkdtemp(join(tmpdir(), 'pomment-video-'));
-      const { page, context, problems } = await openPage(browser, viewport, 'light', storageState, undefined, {
+      const { page, context, problems } = await openPage(browser, viewport, 'light', storageState, flow.ignoreProblems, {
         dir: videoDir,
         size: { width: viewport.width, height: viewport.height },
       });

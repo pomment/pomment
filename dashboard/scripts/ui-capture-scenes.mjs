@@ -42,6 +42,28 @@ async function waitForCommentList(page) {
   await expect(page.getByRole('link', { name: '在讨论中查看' }).first()).toBeVisible();
 }
 
+/** 手机上查询表单默认收起，先展开。桌面上一直是展开的，没有这个按钮 */
+async function openFilters(page) {
+  const toggle = page.getByRole('button', { name: '筛选条件' });
+  if ((await toggle.count()) === 0) return;
+  await toggle.click();
+  await expect(page.getByRole('button', { name: '搜索' })).toBeVisible();
+}
+
+/** 发信测试页的接口。真实的假数据服务没有邮件服务器，成功的结果只能替换出来 */
+async function mockEmail(page, { settings, result }) {
+  const reply = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data }) });
+  await page.route('**/admin/email', (route) => route.fulfill(reply(settings)));
+  if (result) await page.route('**/admin/email/test', (route) => route.fulfill(reply(result)));
+}
+
+const SMTP_SETTINGS = {
+  enabled: true,
+  mode: 'smtp',
+  sender: '"Pomment" <noreply@example.com>',
+  server: 'smtp.example.com:587',
+};
+
 /** 等滚动停下来，返回最后的 scrollY。哈希定位是平滑滚动时也能等到它结束 */
 async function waitForScrollSettled(page, timeout = 5000) {
   let last = await page.evaluate(() => window.scrollY);
@@ -75,6 +97,64 @@ export const SCENES = [
     run: async (page, ctx) => {
       await page.goto(PANEL(ctx, '#/threads'));
       await waitForThreads(page, ctx);
+      await waitForFonts(page);
+    },
+  },
+  {
+    id: 'threads-filtered',
+    // 只截视口：查询表单和第一屏表格
+    fullPage: false,
+    run: async (page, ctx) => {
+      await page.goto(PANEL(ctx, '#/threads?q=posts&status=open'));
+      await expect(page.getByRole('table')).toBeVisible();
+      await openFilters(page);
+      await waitForFonts(page);
+    },
+  },
+  {
+    id: 'nav-horizontal',
+    afterOnly: true,
+    viewports: ['desktop'],
+    run: async (page, ctx) => {
+      await page.goto(PANEL(ctx, '#/threads'));
+      await waitForThreads(page, ctx);
+      await page.getByRole('button', { name: '切换到水平导航' }).click();
+      await expect(page.getByRole('button', { name: '切换到侧边导航' })).toBeVisible();
+      // 不拍按钮的悬停样式和提示
+      await page.mouse.move(700, 500);
+      await waitForFonts(page);
+    },
+  },
+  {
+    id: 'mail-test',
+    afterOnly: true,
+    run: async (page, ctx) => {
+      await page.goto(PANEL(ctx, '#/mail-test'));
+      await expect(page.getByText('回复通知没有开启')).toBeVisible();
+      await waitForFonts(page);
+    },
+  },
+  {
+    id: 'mail-test-sent',
+    afterOnly: true,
+    run: async (page, ctx) => {
+      await mockEmail(page, { settings: SMTP_SETTINGS, result: { sent: true, error: '' } });
+      await page.goto(PANEL(ctx, '#/mail-test'));
+      await page.getByLabel('收件邮箱').fill('me@example.com');
+      await page.getByRole('button', { name: '发送测试邮件' }).click();
+      await expect(page.getByText('测试邮件已发出')).toBeVisible();
+      await waitForFonts(page);
+    },
+  },
+  {
+    id: 'mail-test-failed',
+    afterOnly: true,
+    // 脚本把邮件服务器指到了没人监听的端口，这里是真实的失败
+    run: async (page, ctx) => {
+      await page.goto(PANEL(ctx, '#/mail-test'));
+      await page.getByLabel('收件邮箱').fill('me@example.com');
+      await page.getByRole('button', { name: '发送测试邮件' }).click();
+      await expect(page.getByText('测试邮件没有发出去')).toBeVisible();
       await waitForFonts(page);
     },
   },
@@ -116,7 +196,6 @@ export const SCENES = [
   },
   {
     id: 'comments-list',
-    afterOnly: true,
     run: async (page, ctx) => {
       await page.goto(PANEL(ctx, '#/comments'));
       await waitForCommentList(page);
@@ -125,7 +204,6 @@ export const SCENES = [
   },
   {
     id: 'comments-oldest',
-    afterOnly: true,
     // 只截视口：最早的评论里有长标题的讨论，看省略号有没有生效
     fullPage: false,
     run: async (page, ctx) => {
@@ -140,18 +218,17 @@ export const SCENES = [
   },
   {
     id: 'comments-filtered',
-    afterOnly: true,
     // 只截视口：筛选条件和第一屏评论
     fullPage: false,
     run: async (page, ctx) => {
       await page.goto(PANEL(ctx, '#/comments?from=2025-03-01&to=2025-03-31'));
       await waitForCommentList(page);
+      await openFilters(page);
       await waitForFonts(page);
     },
   },
   {
     id: 'comments-empty',
-    afterOnly: true,
     run: async (page, ctx) => {
       await page.goto(PANEL(ctx, '#/comments?from=2024-01-01&to=2024-01-31'));
       await expect(page.getByText('没有符合条件的评论')).toBeVisible();
@@ -160,12 +237,12 @@ export const SCENES = [
   },
   {
     id: 'comments-reversed',
-    afterOnly: true,
     // 只截视口：两个日期框的标签和输入框在同一行
     fullPage: false,
     run: async (page, ctx) => {
       await page.goto(PANEL(ctx, '#/comments'));
       await waitForCommentList(page);
+      await openFilters(page);
       const dates = page.locator('input[type="date"]');
       await dates.nth(0).fill('2025-03-01');
       await dates.nth(1).fill('2025-01-01');
@@ -176,7 +253,6 @@ export const SCENES = [
   },
   {
     id: 'comments-error',
-    afterOnly: true,
     // 这个场景故意让接口失败，失败请求不算问题
     ignoreProblems: [/posts\/list/],
     run: async (page, ctx) => {
@@ -262,6 +338,122 @@ export const RECORD_FLOWS = [
       await page.waitForTimeout(900);
       await page.getByRole('link', { name: '在讨论中查看' }).first().click();
       await page.waitForURL(/#post-/);
+      await page.waitForTimeout(1500);
+    },
+  },
+  {
+    id: 'nav-layout',
+    run: async (page, ctx) => {
+      const nav = (name) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+      await page.goto(PANEL(ctx, '#/threads'));
+      await waitForThreads(page, ctx);
+      await page.waitForTimeout(1000);
+      await page.getByRole('button', { name: '切换到水平导航' }).click();
+      await expect(page.locator('aside')).toHaveCount(0);
+      await page.waitForTimeout(1500);
+      await nav('评论').click();
+      await waitForCommentList(page);
+      await page.waitForTimeout(1200);
+      await nav('发信测试').click();
+      await expect(page.getByLabel('收件邮箱')).toBeVisible();
+      await page.waitForTimeout(1200);
+      await nav('讨论').click();
+      await waitForThreads(page, ctx);
+      await page.waitForTimeout(1200);
+      await page.reload();
+      await waitForThreads(page, ctx);
+      // 刷新之后还是水平导航
+      await expect(page.locator('aside')).toHaveCount(0);
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: '切换到侧边导航' }).click();
+      await expect(page.locator('aside')).toBeVisible();
+      await page.waitForTimeout(1500);
+    },
+  },
+  {
+    id: 'mail-test',
+    ignoreProblems: [/email\/test/],
+    run: async (page, ctx) => {
+      const email = page.getByLabel('收件邮箱');
+      const submit = page.getByRole('button', { name: '发送测试邮件' });
+      await page.goto(PANEL(ctx, '#/mail-test'));
+      await expect(page.getByText('当前设置')).toBeVisible();
+      await page.waitForTimeout(1000);
+      await submit.click();
+      await expect(page.getByText('请填写收件邮箱。')).toBeVisible();
+      await page.waitForTimeout(1500);
+      // 地址由服务端校验，这里会有一个 400
+      await email.fill('not-an-email');
+      await submit.click();
+      await expect(page.getByText('邮箱地址不正确。')).toBeVisible();
+      await page.waitForTimeout(1500);
+      // 页面已经读到真实的设置，之后只替换发送的结果
+      await mockEmail(page, { settings: SMTP_SETTINGS, result: { sent: true, error: '' } });
+      await email.fill('me@example.com');
+      await submit.click();
+      await expect(page.getByText('测试邮件已发出')).toBeVisible();
+      await page.waitForTimeout(2000);
+      // 去掉替换，再发一次就是真实的失败：邮件服务器的端口没有人监听
+      await page.unroute('**/admin/email/test');
+      await submit.click();
+      await expect(page.getByText('测试邮件没有发出去')).toBeVisible();
+      await page.waitForTimeout(2500);
+    },
+  },
+  {
+    id: 'search-form',
+    run: async (page, ctx) => {
+      const rows = page.locator('table tbody tr');
+      await page.goto(PANEL(ctx, '#/threads'));
+      await waitForThreads(page, ctx);
+      await page.waitForTimeout(1000);
+      await page.getByLabel('关键词').fill('标题');
+      await page.waitForTimeout(500);
+      await page.getByRole('button', { name: '搜索' }).click();
+      await page.waitForURL(/q=/);
+      await expect(rows).not.toHaveCount(ctx.fixture.threadCount);
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: '重置' }).click();
+      await waitForThreads(page, ctx);
+      await expect(page.getByLabel('关键词')).toHaveValue('');
+      await page.waitForTimeout(1200);
+      await page.getByLabel('状态').selectOption({ label: '已锁定' });
+      await page.getByRole('button', { name: '搜索' }).click();
+      await page.waitForURL(/status=locked/);
+      await expect(rows).toHaveCount(1);
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: '重置' }).click();
+      await waitForThreads(page, ctx);
+      await page.waitForTimeout(1200);
+    },
+  },
+  {
+    id: 'search-form-mobile',
+    viewport: 'mobile',
+    run: async (page, ctx) => {
+      const toggle = page.getByRole('button', { name: '筛选条件' });
+      await page.goto(PANEL(ctx, '#/threads'));
+      await waitForThreads(page, ctx);
+      await page.waitForTimeout(1000);
+      await toggle.click();
+      await expect(page.getByLabel('关键词')).toBeVisible();
+      await page.waitForTimeout(1000);
+      await page.getByLabel('关键词').fill('锁定');
+      await page.getByLabel('状态').selectOption({ label: '已锁定' });
+      await page.getByRole('button', { name: '搜索' }).click();
+      await page.waitForURL(/status=locked/);
+      await expect(page.locator('table tbody tr')).toHaveCount(1);
+      await page.waitForTimeout(1500);
+      await toggle.click();
+      await expect(page.getByLabel('关键词')).toBeHidden();
+      await expect(page.getByText('已筛选 2 项')).toBeVisible();
+      await page.waitForTimeout(2000);
+      await toggle.click();
+      await expect(page.getByLabel('关键词')).toHaveValue('锁定');
+      await page.waitForTimeout(800);
+      await page.getByRole('button', { name: '重置' }).click();
+      await waitForThreads(page, ctx);
+      await expect(page.getByText('已筛选 2 项')).toHaveCount(0);
       await page.waitForTimeout(1500);
     },
   },

@@ -2,11 +2,13 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/pomment/pomment/v2/auth"
 	"github.com/pomment/pomment/v2/config"
 	"github.com/pomment/pomment/v2/dao"
+	"github.com/pomment/pomment/v2/message"
 	"github.com/pomment/pomment/v2/model"
 	"github.com/pomment/pomment/v2/utils"
 	"net/http"
@@ -306,6 +308,49 @@ func FCMTokenDelete(c *gin.Context) {
 		return
 	}
 	utils.AjaxSuccess(c, nil)
+}
+
+// EmailSettings 发信设置，不包含密码和密钥
+func EmailSettings(c *gin.Context) {
+	emailConfig := config.Content.Email
+	server := emailConfig.MailgunDomain
+	if emailConfig.Mode == "smtp" {
+		server = emailConfig.SMTPAddr()
+	}
+	utils.AjaxSuccess(c, gin.H{
+		"enabled": emailConfig.Enabled,
+		"mode":    emailConfig.Mode,
+		"sender":  emailConfig.Sender,
+		"server":  server,
+	})
+}
+
+// EmailTest 发送一封测试邮件。发不出去也是测试的结果，所以仍然返回 200，原因在 error 里。
+func EmailTest(c *gin.Context) {
+	req := struct {
+		Email string `json:"email" validate:"required,email"`
+	}{}
+	err := c.BindJSON(&req)
+	if err != nil {
+		utils.AjaxError(c, http.StatusBadRequest, err)
+		return
+	}
+	err = validator.New().Struct(req)
+	if err != nil {
+		utils.AjaxError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	reason := ""
+	err = message.SendTestEmail(req.Email)
+	if err != nil {
+		fmt.Printf("Unable to send test email: %s\n", err)
+		reason = err.Error()
+	}
+	utils.AjaxSuccess(c, gin.H{
+		"sent":  err == nil,
+		"error": reason,
+	})
 }
 
 // CacheDelete 清除 Redis 缓存
