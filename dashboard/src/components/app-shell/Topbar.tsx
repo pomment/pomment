@@ -48,14 +48,16 @@ export function Topbar({ desktop, horizontal }: { desktop: boolean; horizontal: 
       )}
       <Breadcrumbs />
       <div className={css({ flex: '1' })} />
-      <ThemeToggle />
-      {desktop && (
-        <IconButton
-          icon={horizontal ? <SidebarIcon /> : <RowsIcon />}
-          label={horizontal ? '切换到侧边导航' : '切换到水平导航'}
-          onClick={() => setNavLayout(horizontal ? 'sidebar' : 'horizontal')}
-        />
-      )}
+      <div className={css({ display: 'flex' })}>
+        <ThemeToggle />
+        {desktop && (
+          <IconButton
+            icon={horizontal ? <SidebarIcon /> : <RowsIcon />}
+            label={horizontal ? '切换到侧边导航' : '切换到水平导航'}
+            onClick={() => setNavLayout(horizontal ? 'sidebar' : 'horizontal')}
+          />
+        )}
+      </div>
       <UserMenu />
     </div>
   );
