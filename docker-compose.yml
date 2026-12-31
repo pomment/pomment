@@ -1,0 +1,10 @@
+services:
+  pomment:
+    image: ghcr.io/pomment/pomment:2
+    restart: unless-stopped
+    ports:
+      # Only reachable from this machine, for a reverse proxy that adds HTTPS.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Contains config.toml, pomment.db and template/.
+      - ./data:/data
