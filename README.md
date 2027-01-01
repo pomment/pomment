@@ -2,11 +2,41 @@
 
 Comments are stored in `pomment.db` (SQLite), next to `config.toml`. The file is created on first start.
 
-## Installing
+## Installing with Docker
+
+Images for amd64 and arm64 are published to `ghcr.io/pomment/pomment`. In an empty directory, download [`docker-compose.yml`](docker-compose.yml) and create `data/` with the example configuration:
+
+```sh
+curl -fLO https://raw.githubusercontent.com/pomment/pomment/main/docker-compose.yml
+mkdir data
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint cp -v ./data:/data ghcr.io/pomment/pomment:2 -r /example/. /data
+```
+
+Edit `data/config.toml`, and replace at least `salt` and the admin users. Keep `system.host` and `system.port` as they are: the container has to listen on `0.0.0.0:8080`. The `password` of a user is a bcrypt hash; this command asks for a password and prints its hash after `admin:`
+
+```sh
+docker run --rm -it httpd:2-alpine htpasswd -nBC 10 admin
+```
+
+Then start the server:
+
+```sh
+docker compose up -d
+```
+
+It listens on `127.0.0.1:8080`, so that a reverse proxy on the same machine can serve it over HTTPS.
+
+- To upgrade, run `docker compose pull && docker compose up -d`. The tag `2` follows all 2.x releases. Each release also has its full version as a tag, such as `2.3.0`.
+- To move an existing site into Docker, stop it and copy `config.toml`, `template/` and all `pomment.db*` files into `data/` instead of the example. Change `system.host` to `0.0.0.0` and `system.port` to `8080` if they are different, and note that `localhost` in `config.toml` now means the container.
+- Other commands work through Compose, such as `docker compose run --rm pomment import-json`. They only see files in `data/`.
+
+The server runs as the owner of `data/`, so you can edit the files without `sudo`. If the owner is root, everything in `data/` is handed over to the unprivileged ID 65532 instead.
+
+## Installing without Docker
 
 Download the archive for your platform from [Releases](https://github.com/pomment/pomment/releases). It contains `pomment-go` and an `example/` directory.
 
-For a new site, copy the contents of `example/` next to the binary, edit `config.toml`, and replace at least `salt` and the admin users. Then run `pomment-go start` in that directory. To upgrade, only replace the binary.
+For a new site, copy the contents of `example/` next to the binary, edit `config.toml`, and replace at least `salt` and the admin users, whose `password` is a bcrypt hash. Then run `pomment-go start` in that directory. To upgrade, only replace the binary.
 
 `config.toml`, `pomment.db` and `template/` are read from the current directory by default. Pass `--path` to keep them somewhere else, either before or after the command:
 
@@ -21,7 +51,9 @@ pomment-go start --path /srv/pomment
 
 `go build -o pomment-go ./cli/main` only needs Go. It embeds whatever is in `dashboard/dist`, so the dashboard is missing unless it was built before. It is also missing from binaries installed with `go install`.
 
-Pushing an annotated tag such as `v2.1.0` builds all platforms and publishes a release. The message of the tag becomes the release notes.
+Pushing an annotated tag such as `v2.1.0` builds all platforms, publishes a release and pushes the Docker image. The message of the tag becomes the release notes.
+
+The Docker image is made from the release archives. To build it locally, run `make dashboard`, `scripts/package.sh dev` and then `docker build .`.
 
 ## Agent Skills
 
