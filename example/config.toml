@@ -41,8 +41,7 @@ siteKey = "example_key"
 
 [redis]
 enabled = false
-host = "localhost"
-port = 6379
+addr = "localhost:6379"
 password = ""
 database = 0
 
